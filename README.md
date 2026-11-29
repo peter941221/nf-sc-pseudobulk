@@ -1,6 +1,6 @@
 # nf-sc-pseudobulk
 
-Reproducible reference pipeline for multi-sample single-cell RNA-seq (scRNA-seq) integration and donor-level pseudo-bulk differential expression.
+Planned reproducible reference pipeline for multi-sample single-cell RNA-seq (scRNA-seq) integration and donor-level pseudo-bulk differential expression.
 
 This repository is at the bootstrap stage. The production workflow described below is planned and has not yet been implemented.
 
@@ -50,7 +50,7 @@ Planned execution targets include local development, containerized HPC execution
 
 ## Data policy
 
-The public repository must contain code, configuration, tests, documentation, and small synthetic or redistributable fixtures only. Client data, credentials, private reports, and generated large analysis outputs are ignored by default.
+The public repository contains code, configuration, tests, documentation, and small synthetic or redistributable fixtures only. Put public fixtures under `assets/test/` and treat every file there as public. Put private data, reports, and generated analysis outputs under the ignored `data/`, `private-results/`, or `private-reports/` paths.
 
 ## License
 

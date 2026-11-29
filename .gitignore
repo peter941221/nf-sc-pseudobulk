@@ -22,6 +22,7 @@
 /data/
 /results/
 /private-results/
+/private-reports/
 *.h5ad
 *.h5
 *.rds
@@ -65,3 +66,17 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# Small, redistributable public fixtures may live under assets/test/
+!assets/test/*.h5ad
+!assets/test/**/*.h5ad
+!assets/test/*.h5
+!assets/test/**/*.h5
+!assets/test/*.rds
+!assets/test/**/*.rds
+!assets/test/*.loom
+!assets/test/**/*.loom
+!assets/test/*.mtx
+!assets/test/**/*.mtx
+!assets/test/*.mtx.gz
+!assets/test/**/*.mtx.gz
