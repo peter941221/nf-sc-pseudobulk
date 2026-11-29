@@ -1,0 +1,67 @@
+# Local planning and operator notes
+/gitignore/
+/AGENTS.MD
+/MEMORY.MD
+/.codex/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crt
+
+# Nextflow runtime state and logs
+/work/
+/.nextflow/
+.nextflow.log*
+
+# Private data and generated analysis artifacts
+/data/
+/results/
+/private-results/
+*.h5ad
+*.h5
+*.rds
+*.loom
+*.mtx
+*.mtx.gz
+*.fastq
+*.fastq.gz
+*.fq
+*.fq.gz
+*.bam
+*.bai
+*.cram
+*.crai
+*.vcf
+*.vcf.gz
+*.bcf
+*.xlsx
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# R
+.Rhistory
+.RData
+.Rproj.user/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
