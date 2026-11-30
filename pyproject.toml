@@ -19,6 +19,7 @@ dev = [
 ]
 
 [project.optional-dependencies]
+cluster = ["scanpy[leiden]==1.12.6"]
 doublets = ["scrublet==0.2.3"]
 gpu = ["cupy-cuda12x>=14,<15", "cuda-toolkit[cudart,nvrtc]>=12,<13"]
 

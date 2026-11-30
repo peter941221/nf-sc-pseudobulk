@@ -98,6 +98,17 @@ uv run --locked --extra doublets python -m scripts.filter_cells \
 
 Scrublet scores cells that passed the initial filters. The audit records each score and call, and predicted doublets carry the exclusion reason `PREDICTED_DOUBLET`. The summary records the threshold, number scored, and predicted doublet fraction among scored cells. Samples with at most 30 eligible cells are marked `TOO_FEW_CELLS`. If automatic threshold selection fails, scores are retained, calls are blank, and the sample is marked `THRESHOLD_UNAVAILABLE`. An explicit `--doublet-threshold` overrides the automatic threshold. Scrublet runs on the CPU. To combine it with GPU quality-control metrics, pass both `--extra doublets` and `--extra gpu` to `uv run`, and `--qc-backend cuda` to the filter.
 
+### Cluster a filtered cohort
+
+```bash
+uv run --locked --extra cluster python -m scripts.cluster_cells \
+  --samplesheet datasets/filtered/samplesheet.csv --outdir results/cluster-cpu
+```
+
+The Scanpy baseline normalizes library sizes to 10,000, applies `log1p`, selects highly variable genes, computes principal components (PCA), and clusters an exact Euclidean neighbor graph with Leiden. The output includes `clustered.h5ad` with unmodified integer counts in `layers['counts']`, `clusters.csv` with sample IDs and barcodes, and `cluster_summary.json` with settings, elapsed analysis time and optional agreement with existing labels. Labels are used only for evaluation.
+
+The experimental `--backend gpu` runs these stages with RAPIDS-SingleCell 0.18.1. Use a separate Python 3.12 environment with the project's dependencies, `scanpy[leiden]==1.12.6`, and `rapids-singlecell[rapids-cu12]==0.18.1` from PyPI and the NVIDIA package index. Building for an RTX 5090 requires an NVCC compiler with `sm_120` support, such as CUDA 12.8. Point `CUDACXX` to the matching compiler before installation. Run `python -m scripts.cluster_cells` from that environment with `--backend gpu`. The two Leiden implementations can yield different partitions even with the same settings and seed.
+
 ## Run locally
 
 The workflow was tested with Python 3.12, `uv` (a Python environment and dependency manager), and Nextflow 26.10.7 (the workflow runner). The exact Nextflow version is enforced in `nextflow.config`. Install these tools using the [official uv instructions](https://docs.astral.sh/uv/getting-started/installation/) and [official Nextflow instructions](https://www.nextflow.io/docs/latest/install.html), then run these commands from the repository root in Windows Subsystem for Linux 2 (WSL2) or Linux.
