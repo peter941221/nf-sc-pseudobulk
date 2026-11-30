@@ -109,6 +109,20 @@ The Scanpy baseline normalizes library sizes to 10,000, applies `log1p`, selects
 
 The experimental `--backend gpu` runs these stages with RAPIDS-SingleCell 0.18.1. Use a separate Python 3.12 environment with the project's dependencies, `scanpy[leiden]==1.12.6`, and `rapids-singlecell[rapids-cu12]==0.18.1` from PyPI and the NVIDIA package index. Building for an RTX 5090 requires an NVCC compiler with `sm_120` support, such as CUDA 12.8. Point `CUDACXX` to the matching compiler before installation. Run `python -m scripts.cluster_cells` from that environment with `--backend gpu`. The two Leiden implementations can yield different partitions even with the same settings and seed.
 
+### Predict cell types with CellTypist
+
+Download `Immune_All_Low.pkl` from the [CellTypist v2 model release](https://celltypist.cog.sanger.ac.uk/models/Pan_Immune_CellTypist/v2/Immune_All_Low.pkl). Use only a trusted model file and its expected SHA-256. The example uses the immune model tested on Kang 2018.
+
+```bash
+uv run --locked --extra annotation python -m scripts.annotate_cells \
+  --input-h5ad results/cluster-cpu/clustered.h5ad --outdir results/annotation \
+  --model /path/to/Immune_All_Low.pkl \
+  --model-sha256 290874d35dac039d4c9218c343fde4aac1077709b72a331ce7266f6828c36502 \
+  --gene-symbol-column gene_symbols --min-score 0.5
+```
+
+Omit `--gene-symbol-column` when the feature IDs are already gene symbols. The command uses the full raw count layer to prepare a temporary normalized matrix. It preserves the input labels and writes predictions and scores separately in `annotated.h5ad` and `annotations.csv`. `annotation_summary.json` records model identity and feature overlap. If reference labels exist, `reference_vs_prediction.csv` reports their overlap with predicted labels. Different label granularity can make exact-name comparisons misleading. Treat scores below the chosen threshold as review flags and check predictions before promoting them to the `cell_type` labels used by differential expression.
+
 ## Run locally
 
 The workflow was tested with Python 3.12, `uv` (a Python environment and dependency manager), and Nextflow 26.10.7 (the workflow runner). The exact Nextflow version is enforced in `nextflow.config`. Install these tools using the [official uv instructions](https://docs.astral.sh/uv/getting-started/installation/) and [official Nextflow instructions](https://www.nextflow.io/docs/latest/install.html), then run these commands from the repository root in Windows Subsystem for Linux 2 (WSL2) or Linux.
@@ -221,7 +235,7 @@ Matrix Market is a text-based sparse matrix format. Its row order is recorded in
 
 For each cell type, paired samples use the design `~ donor_id + condition`. Independent samples use `~ condition`, or `~ batch + condition` when a real batch label is available. The workflow checks design-matrix rank and residual degrees of freedom before fitting PyDESeq2. Adjusted p-values are corrected within each cell type, not across all cell types together.
 
-Input objects need cell type labels. Normalization for downstream clustering, integration, automatic cell annotation, pathway analysis, HPC profiles, and cloud profiles remain out of scope. GPU execution currently covers per-cell quality-control calculations.
+The differential expression workflow reads reviewed cell type labels from `obs['cell_type']`. Optional commands support clustering and CellTypist predictions. Integration, pathway analysis, HPC profiles, and cloud profiles remain out of scope.
 
 The real paired-donor example is documented in [001_kang2018_reproduction.md](docs/001_kang2018_reproduction.md). That example validates paired stimulation analysis. Its source has no batch field, so it does not validate multi-center batch correction.
 
