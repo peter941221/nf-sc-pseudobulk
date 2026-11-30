@@ -56,10 +56,13 @@ def test_workbook_preserves_numbers_identifiers_and_missing_annotations(tmp_path
         assert book["A_B"]["A2"].value == "001"
         assert book["A_B"]["C2"].value == 1e-250
         assert book["A_B"]["L2"].value == "HGNC:1"
+        assert book["A_B"]["K2"].alignment.wrap_text
+        assert book["A_B"]["O2"].alignment.wrap_text
         assert book["A_B 001"]["A2"].value == "=OTHER"
         assert book["A_B 001"]["A2"].data_type == "s"
         assert book["A_B 001"]["L2"].value is None
         assert book["Pathways"]["C2"].value == 3
+        assert book["Pathways"]["B2"].alignment.wrap_text
         assert book["Pathways"]["H2"].value == "001"
         assert book["Pathways"].auto_filter.ref == "A1:H2"
         assert book["A_B"].freeze_panes == "B2"

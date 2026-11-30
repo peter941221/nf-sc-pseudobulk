@@ -40,6 +40,8 @@ INTERPRETATION = (
 BODY_FONT = Font(name="Arial", size=11, color="202936")
 HEADER_FONT = Font(name="Arial", size=11, bold=True, color="FFFFFF")
 HEADER_FILL = PatternFill("solid", fgColor="314254")
+WRAPPED_TEXT = Alignment(vertical="top", wrap_text=True)
+WRAPPED_COLUMNS = {"design", "name", "gene_group", "locus_type", "pathway", "value"}
 
 
 def _verified_source(report_dir: Path, hashes: dict, name: str) -> Path:
@@ -116,6 +118,8 @@ def _write_table(book, name, columns, rows, numeric=()) -> None:
             cell.font = BODY_FONT
             if isinstance(value, str):
                 cell.data_type = "s"
+                if label in WRAPPED_COLUMNS:
+                    cell.alignment = WRAPPED_TEXT
             if label in numeric:
                 cell.number_format = (
                     "0.00E+00" if label in PROBABILITY_COLUMNS
