@@ -439,6 +439,15 @@ uv run --locked --extra excel python -m scripts.export_workbook \
 
 Each fitted cell type has its own worksheet with gene identifiers, effect estimates and p-values. The workbook appends approved HGNC gene names, families and locus types when the input gene ID exactly matches a human symbol. Genes without a match keep their original ID and blank annotation fields. The pathway and activity tabs appear when the source tables are included in the report. The `Read me` sheet lists the contrast, matching coverage and source checksums.
 
+### Export differential-expression and pathway figures
+
+```bash
+uv run --frozen python -m scripts.plot_expression \
+  --report-dir results/kang-scientific-report --outdir results/kang-figures
+```
+
+The command verifies the report's source hashes and writes vector PDF and SVG figures. Volcano plots show the log2 fold change and the within-cell-type adjusted p-value. The defaults highlight genes at adjusted p ≤ 0.05 and absolute log2 fold change ≥ 1. Zero and very small p-values are displayed at a maximum height of 300 on the negative log scale. Pathway lollipop plots show signed normalized enrichment scores for up to ten pathways per cell type, ordered by false discovery rate q-value and then by absolute score. A filled circle indicates q ≤ 0.05. The thresholds are display settings. The manifest records the source hashes, settings and file names.
+
 ## Data and license
 
 Only synthetic or redistributable fixtures belong under `assets/test/`. Client data and private outputs must remain outside version control.
