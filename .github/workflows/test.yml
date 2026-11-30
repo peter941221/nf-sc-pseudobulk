@@ -32,6 +32,10 @@ jobs:
           chmod +x "$RUNNER_TEMP/nextflow"
           "$RUNNER_TEMP/nextflow" -version
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - run: uv sync --locked --extra cluster --extra annotation --extra integration
+      - run: uv sync --locked --extra cluster --extra annotation --extra scvi
       - run: uv run --frozen ruff check scripts tests
-      - run: uv run --frozen --extra cluster --extra annotation --extra integration pytest
+      - run: uv run --frozen --extra cluster --extra annotation --extra scvi pytest
+        env:
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          NUMBA_NUM_THREADS: '1'

@@ -1,4 +1,4 @@
-"""Audit the analyzed samples and compute a Harmony embedding from raw counts."""
+"""Audit the analyzed samples and compute Harmony and optional scVI embeddings."""
 
 from __future__ import annotations
 
@@ -22,11 +22,14 @@ def integrate_harmony(
     n_genes: int = 2000,
     n_neighbors: int = 15,
     seed: int = 0,
+    scvi_epochs: int | None = None,
 ) -> Path:
     if min(n_pcs, n_genes) < 1 or n_neighbors < 2:
         raise ValueError("Use positive n_pcs and n_genes and at least two neighbors.")
     if outdir.exists():
         raise ValueError(f"Output directory already exists: {outdir}")
+    if scvi_epochs is not None and scvi_epochs < 1:
+        raise ValueError("Use at least one scVI training epoch.")
     data = load_cohort(samplesheet)
     metadata = data.obs[["sample_id", "donor_id", "batch", "condition"]].drop_duplicates()
     outdir.mkdir(parents=True)
@@ -61,7 +64,31 @@ def integrate_harmony(
         raise ValueError("Harmony returned an invalid cell-by-component embedding.")
     data.obsm["X_harmony"] = corrected
 
-    for representation, key in (("X_pca", "baseline"), ("X_harmony", "harmony")):
+    representations = [("X_pca", "baseline"), ("X_harmony", "harmony")]
+    if scvi_epochs is not None:
+        import scvi
+
+        # The model sees the same genes as PCA, with their original integer counts.
+        model_data = data[:, data.var["highly_variable"]].copy()
+        model_data.X = model_data.layers["counts"]
+        scvi.settings.seed = seed
+        scvi.model.SCVI.setup_anndata(model_data, batch_key="batch")
+        model = scvi.model.SCVI(model_data, n_latent=n_pcs)
+        model.train(
+            max_epochs=scvi_epochs,
+            accelerator="cpu",
+            devices=1,
+            enable_progress_bar=False,
+            enable_model_summary=False,
+            logger=False,
+        )
+        latent = model.get_latent_representation()
+        if latent.shape != pca.shape or not np.isfinite(latent).all():
+            raise ValueError("scVI returned an invalid cell-by-component embedding.")
+        data.obsm["X_scvi"] = latent
+        representations.append(("X_scvi", "scvi"))
+
+    for representation, key in representations:
         sc.pp.neighbors(
             data, n_neighbors=n_neighbors, use_rep=representation, random_state=seed, key_added=key
         )
@@ -78,6 +105,13 @@ def integrate_harmony(
         "n_genes_selected": int(data.var["highly_variable"].sum()),
         "n_neighbors": n_neighbors,
     }
+    if scvi_epochs is not None:
+        data.uns["batch_integration"]["scvi"] = {
+            "scvi_tools": version("scvi-tools"),
+            "torch": version("torch"),
+            "accelerator": "cpu",
+            "epochs": scvi_epochs,
+        }
     with TemporaryDirectory(prefix=".integration-", dir=outdir) as staging:
         artifacts = Path(staging) / "integration"
         artifacts.mkdir()
@@ -102,6 +136,7 @@ def main() -> None:
     parser.add_argument("--n-genes", type=int, default=2000)
     parser.add_argument("--n-neighbors", type=int, default=15)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--scvi-epochs", type=int, help="Also train scVI on CPU for this many epochs.")
     try:
         print(integrate_harmony(**vars(parser.parse_args())))
     except (ImportError, OSError, ValueError, RuntimeError) as error:

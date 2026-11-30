@@ -117,6 +117,16 @@ uv run --locked --extra integration python -m scripts.integrate_cells \
 
 The integration command audits only the samples with cells in the analysis. If the design fails, the output directory contains the audit and no integration result. On success, `integration/integrated.h5ad` contains the baseline and Harmony embeddings and the original integer count layer. Use those counts for donor-level differential expression. Choose a new output directory for each run.
 
+To compare with scVI (single-cell variational inference, a model that learns compact cell coordinates from counts), use the `scvi` extra and request a training budget:
+
+```sh
+uv run --locked --extra scvi python -m scripts.integrate_cells \
+  --samplesheet cohort/samplesheet.csv --outdir results/integration-scvi \
+  --scvi-epochs 50
+```
+
+scVI trains on CPU using the same selected genes as PCA, the original integer counts, and the audited batch column. The H5AD adds `obsm['X_scvi']` and `obsm['X_umap_scvi']`. The run summary records the training budget, seed, device and package versions. The epoch count is the number of training passes requested and should be checked on each cohort.
+
 ### Cluster a filtered cohort
 
 ```bash
