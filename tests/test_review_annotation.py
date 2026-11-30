@@ -40,3 +40,4 @@ def test_annotation_review_uses_full_count_totals_and_preserves_strata(tmp_path)
     )
     for filename in ("annotation_scores.svg", "marker_dotplot.svg"):
         assert "<svg" in (destination / filename).read_text(encoding="utf-8")
+    assert (destination / "marker_dotplot.pdf").read_bytes().startswith(b"%PDF")

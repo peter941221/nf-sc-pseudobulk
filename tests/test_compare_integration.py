@@ -38,6 +38,9 @@ def test_compare_publishes_scores_and_umap(labeled_cells, tmp_path):
     assert scores["batch_ilisi"].between(0, 1).all()
     assert scores.loc["scVI"].equals(scores.loc["Harmony"])
     assert (path.parent / "umap_comparison.png").stat().st_size > 0
+    for stem in ("umap_comparison", "scib_scores"):
+        assert (path.parent / f"{stem}.pdf").read_bytes().startswith(b"%PDF")
+        assert "<svg" in (path.parent / f"{stem}.svg").read_text(encoding="utf-8")
 
 
 def test_compare_rejects_labels_unique_to_one_batch(labeled_cells, tmp_path):

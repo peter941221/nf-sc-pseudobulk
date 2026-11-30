@@ -124,6 +124,7 @@ def review_annotation(
         ax.set_xlabel("Marker gene · dot area represents fraction of cells with a count")
         fig.colorbar(dots, ax=ax, label="Mean log1p counts per 10,000")
         fig.savefig(output / "marker_dotplot.svg")
+        fig.savefig(output / "marker_dotplot.pdf", dpi=300)
         output.rename(outdir)
 
 

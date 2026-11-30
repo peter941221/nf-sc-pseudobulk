@@ -94,6 +94,21 @@ def compare_integration(input_h5ad: Path, outdir: Path, label_key: str = "cell_t
         score_table.to_csv(artifacts / "scib_scores.csv")
         support.to_csv(artifacts / "label_batch_counts.csv")
         figure.savefig(artifacts / "umap_comparison.png", dpi=180)
+        scores_figure = Figure(figsize=(9, 3.1), layout="constrained")
+        for axis, (metric, title) in zip(scores_figure.subplots(1, 3), (
+            ("batch_silhouette", "Within-label batch mixing"),
+            ("batch_ilisi", "Local batch diversity (iLISI)"),
+            ("label_silhouette", "Cell label separation"),
+        ), strict=True):
+            values = score_table[metric]
+            bars = axis.barh(values.index, values, color=["#a4a7ab", "#54758b", "#8c5b47"])
+            axis.bar_label(bars, fmt="%.3f", padding=4)
+            axis.set(title=title, xlim=(0, 1.27), xticks=[0, 0.5, 1])
+            axis.invert_yaxis()
+        scores_figure.supxlabel("scIB score · higher indicates more of the property shown")
+        for extension in ("pdf", "svg"):
+            figure.savefig(artifacts / f"umap_comparison.{extension}", dpi=300)
+            scores_figure.savefig(artifacts / f"scib_scores.{extension}", dpi=300)
         with input_h5ad.open("rb") as handle:
             input_sha256 = file_digest(handle, "sha256").hexdigest()
         summary = {
