@@ -145,7 +145,7 @@ The real paired-donor example is documented in [001_kang2018_reproduction.md](do
 
 Only synthetic or redistributable fixtures belong under `assets/test/`. Client data and private outputs must remain outside version control.
 
-No software license has been selected. Add one before accepting external contributions or granting reuse rights.
+The software is available under the [MIT License](LICENSE). Third-party datasets are subject to their own reuse terms.
 
 ## References
 
