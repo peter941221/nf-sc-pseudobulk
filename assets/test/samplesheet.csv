@@ -1,0 +1,7 @@
+sample_id,donor_id,condition,batch,input
+control_01,C01,control,batch_a,control_01.h5ad
+control_02,C02,control,batch_b,control_02.h5ad
+control_03,C03,control,batch_a,control_03.h5ad
+disease_01,D01,disease,batch_a,disease_01.h5ad
+disease_02,D02,disease,batch_b,disease_02.h5ad
+disease_03,D03,disease,batch_a,disease_03.h5ad
