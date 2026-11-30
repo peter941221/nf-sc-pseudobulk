@@ -35,6 +35,9 @@ process ANALYZE_PSEUDOBULK {
 
     script:
     def uv_extra = qc_backend == 'cuda' ? '--extra gpu' : ''
+    if (task.ext.use_image_python && !task.container) {
+        error 'Set process.container in the site configuration to use the packaged runtime.'
+    }
     if (task.ext.use_image_python && qc_backend != 'cpu') {
         error 'The packaged runtime supports CPU QC. Use the gpu profile with the native runtime for CUDA.'
     }

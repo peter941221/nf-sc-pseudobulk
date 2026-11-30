@@ -265,6 +265,40 @@ docker run --rm \
 
 The container commands run the Python analysis and report directly. Open `results/docker-demo/report.html` beside the generated tables.
 
+## Configure Slurm/Apptainer or AWS Batch
+
+Both profiles run the CPU analysis with the dependencies from the supplied image. The workflow checkout, inputs, and work directory must be accessible to the selected executor.
+
+For Slurm, run Nextflow from a submission node with `sbatch` and Apptainer available. Place the Nextflow work directory and any image files on a shared filesystem. In `slurm-site.config`, supply a SIF file (Apptainer's image format) or a registry image pinned to a digest. The scheduler uses its default partition if you omit `process.queue`. [Nextflow Slurm executor](https://docs.seqera.io/nextflow/executor#slurm).
+
+```groovy
+process.container = 'file:///shared/containers/nf-sc-pseudobulk.sif'
+process.queue = 'compute'
+```
+
+```bash
+nextflow -c slurm-site.config run main.nf -profile test,slurm,apptainer \
+  -work-dir /shared/project/work \
+  --outdir /shared/project/slurm-results \
+  --reference_condition control --test_condition disease
+```
+
+For AWS Batch, supply an existing EC2 job queue, an image that the compute environment can pull, and an S3 work directory. The launcher and jobs use their configured AWS credentials or roles. Set the following in `batch-site.config`. For the standard AWS CLI staging setup, set `aws.batch.cliPath` to a self-contained AWS CLI installation on the EC2 compute machines. [Nextflow AWS Batch setup](https://docs.seqera.io/nextflow/aws).
+
+```groovy
+process.container = '<registry>/nf-sc-pseudobulk@sha256:<digest>'
+process.queue = '<queue>'
+aws.region = '<region>'
+```
+
+```bash
+nextflow -c batch-site.config run main.nf -profile test,awsbatch \
+  -work-dir 's3://<bucket>/nextflow/work' --outdir 's3://<bucket>/nextflow/results' \
+  --reference_condition control --test_condition disease
+```
+
+For a supplied cohort, remove `test` and set `--samplesheet`. Keep the H5AD input objects alongside the sample sheet. The Docker profile has been executed end to end. Slurm/Apptainer and AWS Batch configuration checks run locally, and execution acceptance requires the target environments.
+
 ## Generate a result report
 
 Run a synthetic comparison and generate the HTML report from its output directory.

@@ -32,6 +32,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/nextflow"
           "$RUNNER_TEMP/nextflow" -version
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Install the AWS Batch configuration plugin
+        run: nextflow plugin install nf-amazon@3.12.1
       - name: Install SeuratObject for RDS tests
         run: |
           sudo apt-get update
@@ -48,3 +50,4 @@ jobs:
           OPENBLAS_NUM_THREADS: '1'
           NUMBA_NUM_THREADS: '1'
           NEXTFLOW_TEST_DOCKER: '1'
+          NEXTFLOW_TEST_AWS_CONFIG: '1'

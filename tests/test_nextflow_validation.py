@@ -58,6 +58,56 @@ def _run_invalid_samplesheet(
     return _run_nextflow(tmp_path, "--samplesheet", str(samplesheet))
 
 
+def _nextflow_config(tmp_path: Path, profiles: str, settings: str) -> dict:
+    site_config = tmp_path / "site.config"
+    site_config.write_text(settings, encoding="utf-8")
+    result = subprocess.run(
+        [str(NEXTFLOW), "-c", str(site_config), "config", "-profile", profiles, "-o", "json"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return json.loads(result.stdout)
+
+
+def test_slurm_apptainer_uses_site_container_and_partition(tmp_path: Path) -> None:
+    image = "file:///shared/containers/nf-sc-pseudobulk.sif"
+    config = _nextflow_config(
+        tmp_path, "slurm,apptainer", f"process.container = '{image}'\nprocess.queue = 'compute'\n"
+    )
+    assert config["process"]["executor"] == "slurm"
+    assert config["process"]["container"] == image
+    assert config["process"]["queue"] == "compute"
+    assert config["process"]["ext"]["use_image_python"] is True
+    assert config["apptainer"]["enabled"] is True
+    assert config["apptainer"]["autoMounts"] is True
+
+
+@pytest.mark.skipif(
+    os.environ.get("NEXTFLOW_TEST_AWS_CONFIG") != "1",
+    reason="Set NEXTFLOW_TEST_AWS_CONFIG=1 after installing the nf-amazon plugin",
+)
+def test_aws_batch_uses_site_container_queue_and_region(tmp_path: Path) -> None:
+    image = "registry.example.invalid/pseudobulk@sha256:" + "a" * 64
+    config = _nextflow_config(
+        tmp_path,
+        "awsbatch",
+        f"process.container = '{image}'\n"
+        "process.queue = 'fixture-queue'\n"
+        "aws.region = 'us-east-1'\n"
+        "workDir = 's3://fixture-bucket/work'\n",
+    )
+    assert config["process"]["executor"] == "awsbatch"
+    assert config["process"]["container"] == image
+    assert config["process"]["queue"] == "fixture-queue"
+    assert config["process"]["ext"]["use_image_python"] is True
+    assert config["aws"]["region"] == "us-east-1"
+    assert config["workDir"] == "s3://fixture-bucket/work"
+
+
 def test_nextflow_accepts_apostrophe_in_raw_layer(tmp_path: Path, sample_factory) -> None:
     sample_path = sample_factory(tmp_path, "sample_01", "donor_01", "control", "batch_a")
     layer = "donor's counts"
@@ -193,6 +243,11 @@ def _assert_failed_without_outputs(
     assert result.returncode != 0
     assert expected_message in combined_output
     assert not output.exists() or not any(output.iterdir())
+
+
+def test_apptainer_profile_requires_an_image(tmp_path: Path) -> None:
+    result = _run_nextflow(tmp_path, "-profile", "test,apptainer")
+    _assert_failed_without_outputs(result, tmp_path, "Set process.container in the site configuration")
 
 
 def test_nextflow_rejects_empty_samplesheet(tmp_path: Path) -> None:
