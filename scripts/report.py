@@ -121,6 +121,8 @@ def _audit_overview(results_dir: Path) -> str:
         links = '<a href="cell_qc_summary.csv">Sample filtering summary</a>'
         if (results_dir / "cell_qc.csv").is_file():
             links += ' · <a href="cell_qc.csv">Cell filtering decisions</a>'
+        if (results_dir / "cell_qc_thresholds.pdf").is_file():
+            links += ' · <a href="cell_qc_thresholds.pdf">Quality threshold plots (PDF)</a>'
         if flagged:
             n = len(flagged)
             label = "sample needs" if n == 1 else "samples need"

@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "anndata>=0.12,<0.13",
     "formulaic>=1.2,<2",
+    "matplotlib>=3.10,<4",
     "numpy>=2.0,<3",
     "pandas>=2.2,<3",
     "pydeseq2>=0.5,<0.6",
@@ -19,7 +20,7 @@ dev = [
 ]
 
 [project.optional-dependencies]
-annotation = ["celltypist==1.7.1", "matplotlib>=3.10,<4", "scanpy==1.12.6"]
+annotation = ["celltypist==1.7.1", "scanpy==1.12.6"]
 cluster = ["scanpy[leiden]==1.12.6"]
 doublets = ["scrublet==0.2.3"]
 gpu = ["cupy-cuda12x>=14,<15", "cuda-toolkit[cudart,nvrtc]>=12,<13"]

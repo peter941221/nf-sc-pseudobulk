@@ -329,6 +329,15 @@ For a supplied cohort, remove `test` and set `--samplesheet`. Keep the H5AD inpu
 
 To include upstream checks on the report's first screen, place `cell_qc_summary.csv` and `cell_qc.csv` from cell filtering alongside the Nextflow outputs. Add `batch_design.json` and `batch_design_counts.csv` from the corresponding batch audit. Render the report after copying those files. The page surfaces flagged samples and batch audit findings next to their source links.
 
+Generate a PDF with one threshold figure per sample, then link it from the offline report:
+
+```bash
+uv run --frozen python -m scripts.plot_cell_qc --results-dir results/report-demo
+uv run --frozen python -m scripts.report --results-dir results/report-demo
+```
+
+The plots use the recorded thresholds and retention decisions. Total counts and detected genes use the same log transform as the filter. A panel with no measurements or no recorded threshold labels that state explicitly.
+
 Run a synthetic comparison and generate the HTML report from its output directory.
 
 ```bash
