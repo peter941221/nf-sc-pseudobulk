@@ -413,6 +413,19 @@ uv run --locked --extra tf python -m scripts.infer_tf_activity \
 
 `tf_activity.csv` includes the score, matched target count, two-sided p-value and Benjamini-Hochberg adjusted p-value for each cell type and regulator. The p-values use double precision to preserve small probabilities. Interpret the scores as evidence from the target genes. For example, a positive STAT1 score can support a response even when STAT1's own RNA abundance changes little. `tf_activity_summary.json` records the data and network hashes, target threshold and cell-type eligibility. [Decoupler ULM documentation](https://decoupler.readthedocs.io/en/latest/api/generated/decoupler.mt.ulm.html).
 
+## Build the scientific report
+
+Install [Quarto](https://quarto.org/docs/get-started/). Version 1.11.9 is used in the report test. Run this command with the completed analysis outputs and optional interpretation folders:
+
+```bash
+uv run --frozen python -m scripts.scientific_report \
+  --results-dir results/kang --pathways-dir results/kang-pathways \
+  --tf-dir results/kang-tf --trace results/kang/nextflow_trace.tsv \
+  --outdir results/kang-scientific-report
+```
+
+Open `report.html` and keep it with its `sources/` directory when sharing offline. The report includes prioritized findings, quality checks, donor-weighted cell composition, model decisions, software versions, and execution metrics when a task trace is supplied. Use `--study-context` for a short, reviewed explanation of the comparison. The report verifies that the optional interpretation summaries name the same differential-expression input by SHA-256 and lists the hashes of bundled evidence. Put matching filter and batch audit outputs beside the analysis results to include their warnings and threshold plots.
+
 ## Data and license
 
 Only synthetic or redistributable fixtures belong under `assets/test/`. Client data and private outputs must remain outside version control.
