@@ -88,6 +88,16 @@ The filter always removes zero-count cells. Within each sample it flags low log-
 
 To calculate the three per-cell metrics on an NVIDIA GPU, use `uv run --frozen --extra gpu python -m scripts.filter_cells` with `--qc-backend cuda`.
 
+Enable Scrublet with the expected doublet rate for the input libraries. The example uses 6% as an illustration. Set the rate from the experiment's loading information and run on one capture library per sample-sheet row.
+
+```bash
+uv run --locked --extra doublets python -m scripts.filter_cells \
+  --samplesheet datasets/imported_10x/samplesheet.csv --outdir datasets/filtered-doublets \
+  --expected-doublet-rate 0.06
+```
+
+Scrublet scores cells that passed the initial filters. The audit records each score and call, and predicted doublets carry the exclusion reason `PREDICTED_DOUBLET`. The summary records the threshold, number scored, and predicted doublet fraction among scored cells. Samples with at most 30 eligible cells are marked `TOO_FEW_CELLS`. If automatic threshold selection fails, scores are retained, calls are blank, and the sample is marked `THRESHOLD_UNAVAILABLE`. An explicit `--doublet-threshold` overrides the automatic threshold. Scrublet runs on the CPU. To combine it with GPU quality-control metrics, pass both `--extra doublets` and `--extra gpu` to `uv run`, and `--qc-backend cuda` to the filter.
+
 ## Run locally
 
 The workflow was tested with Python 3.12, `uv` (a Python environment and dependency manager), and Nextflow 26.10.7 (the workflow runner). The exact Nextflow version is enforced in `nextflow.config`. Install these tools using the [official uv instructions](https://docs.astral.sh/uv/getting-started/installation/) and [official Nextflow instructions](https://www.nextflow.io/docs/latest/install.html), then run these commands from the repository root in Windows Subsystem for Linux 2 (WSL2) or Linux.
@@ -200,7 +210,7 @@ Matrix Market is a text-based sparse matrix format. Its row order is recorded in
 
 For each cell type, paired samples use the design `~ donor_id + condition`. Independent samples use `~ condition`, or `~ batch + condition` when a real batch label is available. The workflow checks design-matrix rank and residual degrees of freedom before fitting PyDESeq2. Adjusted p-values are corrected within each cell type, not across all cell types together.
 
-Input objects need cell type labels. Doublet detection, normalization, integration, automatic cell annotation, pathway analysis, HPC profiles, and cloud profiles remain out of scope. GPU execution currently covers per-cell quality-control calculations.
+Input objects need cell type labels. Normalization for downstream clustering, integration, automatic cell annotation, pathway analysis, HPC profiles, and cloud profiles remain out of scope. GPU execution currently covers per-cell quality-control calculations.
 
 The real paired-donor example is documented in [001_kang2018_reproduction.md](docs/001_kang2018_reproduction.md). That example validates paired stimulation analysis. Its source has no batch field, so it does not validate multi-center batch correction.
 
