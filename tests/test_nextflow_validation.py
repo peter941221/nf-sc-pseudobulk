@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from anndata import read_h5ad
+from scipy.io import mminfo
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 NEXTFLOW = os.environ.get("NEXTFLOW_BIN") or shutil.which("nextflow")
@@ -91,6 +92,41 @@ def test_nextflow_accepts_apostrophe_in_raw_layer(tmp_path: Path, sample_factory
     summary = json.loads((tmp_path / "results" / "run_summary.json").read_text())
     assert summary["raw_layer"] == layer
     assert summary["pseudobulk_count"] == 2
+
+
+def test_nextflow_test_profile_publishes_differential_expression(tmp_path: Path) -> None:
+    result = _run_nextflow(
+        tmp_path,
+        "-profile",
+        "test",
+        "--reference_condition",
+        "control",
+        "--test_condition",
+        "disease",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    output = tmp_path / "results"
+    rows, columns, *_ = mminfo(output / "pseudobulk_counts.mtx")
+    assert (rows, columns) == (4, 12)
+    summary = json.loads((output / "differential_expression_summary.json").read_text())
+    assert summary["status"] == "complete"
+    assert {design["cell_type"]: design["status"] for design in summary["designs"]} == {
+        "B cell": "READY",
+        "T cell": "READY",
+    }
+    assert all(design["design"] == "~ batch + condition" for design in summary["designs"])
+
+    with (output / "differential_expression.csv").open(newline="", encoding="utf-8") as handle:
+        results = list(csv.DictReader(handle))
+    assert len(results) == 8
+    signal = {
+        row["cell_type"]: float(row["log2FoldChange"])
+        for row in results
+        if row["gene_id"] == "ENSG000001"
+    }
+    assert signal.keys() == {"B cell", "T cell"}
+    assert all(effect > 0 for effect in signal.values())
 
 
 def _assert_failed_without_outputs(
