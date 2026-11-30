@@ -137,3 +137,18 @@ def test_report_surfaces_generated_quality_and_batch_warnings(cohort_factory, tm
     for name in ("batch_design.json", "batch_design_counts.csv", "cell_qc_summary.csv", "cell_qc.csv"):
         assert f'href="{name}"' in overview
         assert (output / name).is_file()
+
+
+def test_report_reads_qc_summary_from_before_doublet_scoring(cohort_factory, tmp_path: Path):
+    sheet, _ = cohort_factory(tmp_path / "inputs")
+    output = tmp_path / "results"
+    run_analysis(sheet, sheet.parent, "counts", 20, 3, output)
+    (output / "cell_qc_summary.csv").write_text(
+        "sample_id,cells_retained,cells_before,retention_fraction,status,median_pct_mito,"
+        "min_retention\n"
+        "control_01,40,48,0.833333,PASS,10,0.7\n",
+        encoding="utf-8",
+    )
+    report = render_report(output).read_text(encoding="utf-8")
+    assert "<td>83.3%</td><td>70.0%</td><td>10.0%</td><td>Unavailable</td>" in report
+    assert 'href="cell_qc.csv"' not in report

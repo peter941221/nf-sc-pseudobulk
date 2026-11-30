@@ -76,7 +76,7 @@ def _qc_rows(samples: list[dict[str, str]]) -> list[tuple]:
     rows = []
     for row in samples:
         mito = row["median_pct_mito"]
-        doublets = row["predicted_doublet_fraction"]
+        doublets = row.get("predicted_doublet_fraction")
         rows.append(
             (
                 row["sample_id"],
