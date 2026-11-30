@@ -96,6 +96,17 @@ nextflow run main.nf \
 
 The Python dependency lock is stored in `uv.lock`. The Nextflow manifest pins the runner to version 26.10.7.
 
+## Run quality-control calculations on an NVIDIA GPU
+
+The optional `gpu` profile computes per-cell total counts, detected gene counts, and mitochondrial counts on a CUDA device. It records the backend, GPU model, and CuPy version in `run_summary.json`. Sample filtering, donor aggregation, PyDESeq2, and report generation run on the CPU.
+
+```bash
+uv sync --locked --extra gpu
+nextflow run main.nf -profile test,gpu --outdir results/gpu-test
+```
+
+The GPU profile requires a CUDA-capable NVIDIA driver. It exits with an error if CUDA cannot initialize.
+
 ## Generate a result report
 
 Run a synthetic comparison and generate the HTML report from its output directory.
@@ -137,7 +148,7 @@ Matrix Market is a text-based sparse matrix format. Its row order is recorded in
 
 For each cell type, paired samples use the design `~ donor_id + condition`. Independent samples use `~ condition`, or `~ batch + condition` when a real batch label is available. The workflow checks design-matrix rank and residual degrees of freedom before fitting PyDESeq2. Adjusted p-values are corrected within each cell type, not across all cell types together.
 
-Input objects need cell type labels. MAD filtering, doublet detection, normalization, integration, automatic cell annotation, pathway analysis, GPU execution, HPC profiles, and cloud profiles remain out of scope.
+Input objects need cell type labels. MAD filtering, doublet detection, normalization, integration, automatic cell annotation, pathway analysis, HPC profiles, and cloud profiles remain out of scope. GPU execution currently covers per-cell quality-control calculations.
 
 The real paired-donor example is documented in [001_kang2018_reproduction.md](docs/001_kang2018_reproduction.md). That example validates paired stimulation analysis. Its source has no batch field, so it does not validate multi-center batch correction.
 

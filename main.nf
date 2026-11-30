@@ -19,6 +19,7 @@ process ANALYZE_PSEUDOBULK {
     val min_donors_per_condition
     val reference_condition_argument
     val test_condition_argument
+    val qc_backend
 
     output:
     path 'sample_qc.csv'
@@ -33,8 +34,9 @@ process ANALYZE_PSEUDOBULK {
     path 'differential_expression_summary.json'
 
     script:
+    def uv_extra = qc_backend == 'cuda' ? '--extra gpu' : ''
     """
-    uv run --project ${quoteShellArgument(projectDir)} --frozen python -m scripts.pseudobulk \\
+    uv run --project ${quoteShellArgument(projectDir)} --frozen ${uv_extra} python -m scripts.pseudobulk \\
         --samplesheet cohort.csv \\
         --input-dir inputs \\
         --raw-layer=${raw_layer_argument} \\
@@ -42,6 +44,7 @@ process ANALYZE_PSEUDOBULK {
         --min-donors-per-condition ${min_donors_per_condition} \\
         --reference-condition ${reference_condition_argument} \\
         --test-condition ${test_condition_argument} \\
+        --qc-backend ${quoteShellArgument(qc_backend)} \\
         --outdir .
     """
 }
@@ -78,13 +81,15 @@ workflow {
         Channel.value([
             file("${projectDir}/scripts/__init__.py"),
             file("${projectDir}/scripts/pseudobulk.py"),
-            file("${projectDir}/scripts/differential_expression.py")
+            file("${projectDir}/scripts/differential_expression.py"),
+            file("${projectDir}/scripts/gpu_qc.py")
         ]),
         Channel.value([file("${projectDir}/pyproject.toml"), file("${projectDir}/uv.lock")]),
         Channel.value(quoteShellArgument(params.raw_layer)),
         Channel.value(params.min_cells_per_sample as Integer),
         Channel.value(params.min_donors_per_condition as Integer),
         Channel.value(quoteShellArgument(params.reference_condition ?: '')),
-        Channel.value(quoteShellArgument(params.test_condition ?: ''))
+        Channel.value(quoteShellArgument(params.test_condition ?: '')),
+        Channel.value(params.qc_backend.toString())
     )
 }

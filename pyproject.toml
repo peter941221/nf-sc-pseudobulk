@@ -18,6 +18,9 @@ dev = [
     "ruff>=0.17,<0.18",
 ]
 
+[project.optional-dependencies]
+gpu = ["cupy-cuda12x>=14,<15", "cuda-toolkit[cudart,nvrtc]>=12,<13"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

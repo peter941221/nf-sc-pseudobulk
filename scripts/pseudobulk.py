@@ -20,6 +20,7 @@ from scipy import sparse
 from scipy.io import mmwrite
 
 from scripts.differential_expression import run_differential_expression
+from scripts.gpu_qc import CudaRowMetrics
 
 REQUIRED_COLUMNS = ("sample_id", "donor_id", "condition", "batch", "input")
 
@@ -136,9 +137,11 @@ def _mitochondrial_mask(adata: ad.AnnData, gene_ids: pd.Index) -> tuple[np.ndarr
 
 
 def _row_metrics(
-    matrix: Any, mitochondrial_mask: np.ndarray
+    matrix: Any, mitochondrial_mask: np.ndarray, cuda: CudaRowMetrics | None = None
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    if sparse.issparse(matrix):
+    if cuda is not None:
+        total_counts, detected_genes, mitochondrial_counts = cuda(matrix, mitochondrial_mask)
+    elif sparse.issparse(matrix):
         total_counts = np.asarray(matrix.sum(axis=1)).ravel()
         detected_genes = np.asarray((matrix > 0).sum(axis=1)).ravel()
     else:
@@ -147,10 +150,11 @@ def _row_metrics(
         detected_genes = (dense > 0).sum(axis=1)
 
     if mitochondrial_mask.any():
-        if sparse.issparse(matrix):
-            mitochondrial_counts = np.asarray(matrix[:, mitochondrial_mask].sum(axis=1)).ravel()
-        else:
-            mitochondrial_counts = np.asarray(matrix)[:, mitochondrial_mask].sum(axis=1)
+        if cuda is None:
+            if sparse.issparse(matrix):
+                mitochondrial_counts = np.asarray(matrix[:, mitochondrial_mask].sum(axis=1)).ravel()
+            else:
+                mitochondrial_counts = np.asarray(matrix)[:, mitochondrial_mask].sum(axis=1)
         percent_mito = np.divide(
             mitochondrial_counts * 100,
             total_counts,
@@ -172,7 +176,10 @@ def run_analysis(
     outdir: Path,
     reference_condition: str | None = None,
     test_condition: str | None = None,
+    qc_backend: str = "cpu",
 ) -> dict[str, Any]:
+    if qc_backend not in {"cpu", "cuda"}:
+        raise ValueError("qc_backend must be cpu or cuda.")
     if min_cells_per_sample < 1:
         raise ValueError("min_cells_per_sample must be at least 1.")
     if min_donors_per_condition < 1:
@@ -181,6 +188,7 @@ def run_analysis(
         raise ValueError("Set both reference_condition and test_condition to run differential expression.")
 
     samples = load_samplesheet(samplesheet_path, input_dir)
+    cuda = CudaRowMetrics() if qc_backend == "cuda" else None
     sample_conditions = sorted({sample.condition for sample in samples})
     reference_genes: pd.Index | None = None
     donor_groups: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -228,7 +236,7 @@ def run_analysis(
         mitochondrial_sources.add(mitochondrial_source)
         if not gene_ids.equals(reference_genes):
             mitochondrial_mask = mitochondrial_mask[gene_ids.get_indexer(reference_genes)]
-        total_counts, detected_genes, percent_mito = _row_metrics(counts, mitochondrial_mask)
+        total_counts, detected_genes, percent_mito = _row_metrics(counts, mitochondrial_mask, cuda)
 
         for cell_type in sorted(set(cell_types)):
             cell_mask = cell_types == cell_type
@@ -449,6 +457,7 @@ def run_analysis(
         "eligible_cell_type_count": len(passing_cell_types),
         "pseudobulk_count": len(matrix_groups),
         "raw_layer": raw_layer,
+        "qc_backend": qc_backend,
         "min_cells_per_sample": min_cells_per_sample,
         "min_donors_per_condition": min_donors_per_condition,
         "mitochondrial_feature_sources": sorted(mitochondrial_sources),
@@ -462,6 +471,9 @@ def run_analysis(
             "pydeseq2": version("pydeseq2"),
         },
     }
+    if cuda is not None:
+        summary["qc_device"] = cuda.device_name
+        summary["software"]["cupy"] = cuda.cupy.__version__
     (outdir / "run_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
 
@@ -476,6 +488,7 @@ def main() -> None:
     parser.add_argument("--reference-condition")
     parser.add_argument("--test-condition")
     parser.add_argument("--outdir", type=Path, required=True)
+    parser.add_argument("--qc-backend", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
 
     run_analysis(
@@ -487,6 +500,7 @@ def main() -> None:
         outdir=args.outdir,
         reference_condition=args.reference_condition,
         test_condition=args.test_condition,
+        qc_backend=args.qc_backend,
     )
 
 
