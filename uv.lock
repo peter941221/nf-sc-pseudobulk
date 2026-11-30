@@ -1096,6 +1096,9 @@ cluster = [
 doublets = [
     { name = "scrublet" },
 ]
+excel = [
+    { name = "openpyxl" },
+]
 gpu = [
     { name = "cuda-toolkit", extra = ["cudart", "nvrtc"] },
     { name = "cupy-cuda12x" },
@@ -1140,6 +1143,7 @@ requires-dist = [
     { name = "harmonypy", marker = "extra == 'scvi'", specifier = "==2.1.0" },
     { name = "matplotlib", specifier = ">=3.10,<4" },
     { name = "numpy", specifier = ">=2.0,<3" },
+    { name = "openpyxl", marker = "extra == 'excel'", specifier = "==3.1.5" },
     { name = "pandas", specifier = ">=2.2,<3" },
     { name = "pydeseq2", specifier = ">=0.5,<0.6" },
     { name = "scanpy", marker = "extra == 'annotation'", specifier = "==1.12.6" },
@@ -1153,7 +1157,7 @@ requires-dist = [
     { name = "torch", marker = "(sys_platform == 'linux' and extra == 'scvi') or (sys_platform == 'win32' and extra == 'scvi')", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32' and extra == 'scvi'" },
 ]
-provides-extras = ["annotation", "cluster", "doublets", "gpu", "integration", "pathways", "scib", "scvi", "tf"]
+provides-extras = ["annotation", "cluster", "doublets", "excel", "gpu", "integration", "pathways", "scib", "scvi", "tf"]
 
 [package.metadata.requires-dev]
 dev = [

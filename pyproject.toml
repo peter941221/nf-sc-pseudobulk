@@ -23,6 +23,7 @@ dev = [
 annotation = ["celltypist==1.7.1", "scanpy==1.12.6"]
 cluster = ["scanpy[leiden]==1.12.6"]
 doublets = ["scrublet==0.2.3"]
+excel = ["openpyxl==3.1.5"]
 gpu = ["cupy-cuda12x>=14,<15", "cuda-toolkit[cudart,nvrtc]>=12,<13"]
 integration = ["harmonypy==2.1.0", "scanpy==1.12.6"]
 pathways = ["gseapy==1.3.2"]

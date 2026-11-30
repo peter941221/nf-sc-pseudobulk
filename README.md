@@ -426,6 +426,19 @@ uv run --frozen python -m scripts.scientific_report \
 
 Open `report.html` and keep it with its `sources/` directory when sharing offline. The report includes prioritized findings, quality checks, donor-weighted cell composition, model decisions, software versions, and execution metrics when a task trace is supplied. Use `--study-context` for a short, reviewed explanation of the comparison. The report verifies that the optional interpretation summaries name the same differential-expression input by SHA-256 and lists the hashes of bundled evidence. Put matching filter and batch audit outputs beside the analysis results to include their warnings and threshold plots.
 
+### Export the Excel result tables
+
+Generate the workbook from the scientific report bundle so the gene, pathway and transcription factor tables use the same analysis. Download the human-gene [HGNC complete-set TSV](https://www.genenames.org/download/), retain that copy, and record its SHA-256 before exporting:
+
+```bash
+uv run --locked --extra excel python -m scripts.export_workbook \
+  --report-dir results/kang-scientific-report \
+  --hgnc hgnc_complete_set.txt --hgnc-sha256 '<verified SHA-256>' \
+  --output results/kang-expression.xlsx
+```
+
+Each fitted cell type has its own worksheet with gene identifiers, effect estimates and p-values. The workbook appends approved HGNC gene names, families and locus types when the input gene ID exactly matches a human symbol. Genes without a match keep their original ID and blank annotation fields. The pathway and activity tabs appear when the source tables are included in the report. The `Read me` sheet lists the contrast, matching coverage and source checksums.
+
 ## Data and license
 
 Only synthetic or redistributable fixtures belong under `assets/test/`. Client data and private outputs must remain outside version control.
