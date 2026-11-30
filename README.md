@@ -133,6 +133,16 @@ uv run --locked --extra annotation python -m scripts.annotate_cells \
 
 Omit `--gene-symbol-column` when the feature IDs are already gene symbols. The command uses the full raw count layer to prepare a temporary normalized matrix. It preserves the input labels and writes predictions and scores separately in `annotated.h5ad` and `annotations.csv`. `annotation_summary.json` records model identity and feature overlap. If reference labels exist, `reference_vs_prediction.csv` reports their overlap with predicted labels. Different label granularity can make exact-name comparisons misleading. Treat scores below the chosen threshold as review flags and check predictions before promoting them to the `cell_type` labels used by differential expression.
 
+Generate confidence distributions and marker dot plots from the annotation output. Choose a marker panel appropriate for the tissue and expected labels.
+
+```bash
+uv run --locked --extra annotation python -m scripts.review_annotation \
+  --input-h5ad results/annotation/annotated.h5ad --outdir results/annotation-review \
+  --gene-symbol-column gene_symbols --markers CD3D CD8A NKG7 FCGR3A LST1 CD14
+```
+
+Dot area shows the fraction of cells with a nonzero count and color shows mean log-transformed expression. Normalization uses each cell's total counts across all genes. The stratified CSV breaks down the same metrics by reference and predicted label, donor, and condition when available. The plots and tables support manual review and leave both reference and predicted labels intact.
+
 ## Run locally
 
 The workflow was tested with Python 3.12, `uv` (a Python environment and dependency manager), and Nextflow 26.10.7 (the workflow runner). The exact Nextflow version is enforced in `nextflow.config`. Install these tools using the [official uv instructions](https://docs.astral.sh/uv/getting-started/installation/) and [official Nextflow instructions](https://www.nextflow.io/docs/latest/install.html), then run these commands from the repository root in Windows Subsystem for Linux 2 (WSL2) or Linux.

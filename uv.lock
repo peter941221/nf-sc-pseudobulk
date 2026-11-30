@@ -588,6 +588,7 @@ dependencies = [
 [package.optional-dependencies]
 annotation = [
     { name = "celltypist" },
+    { name = "matplotlib" },
     { name = "scanpy" },
 ]
 cluster = [
@@ -614,6 +615,7 @@ requires-dist = [
     { name = "cuda-toolkit", extras = ["cudart", "nvrtc"], marker = "extra == 'gpu'", specifier = ">=12,<13" },
     { name = "cupy-cuda12x", marker = "extra == 'gpu'", specifier = ">=14,<15" },
     { name = "formulaic", specifier = ">=1.2,<2" },
+    { name = "matplotlib", marker = "extra == 'annotation'", specifier = ">=3.10,<4" },
     { name = "numpy", specifier = ">=2.0,<3" },
     { name = "pandas", specifier = ">=2.2,<3" },
     { name = "pydeseq2", specifier = ">=0.5,<0.6" },
