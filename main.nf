@@ -14,7 +14,7 @@ process ANALYZE_PSEUDOBULK {
     path h5ad_files, stageAs: 'inputs/*'
     path analysis_scripts, stageAs: 'scripts/*'
     path dependency_files, stageAs: 'dependencies/*'
-    val raw_layer
+    val raw_layer_argument
     val min_cells_per_sample
     val min_donors_per_condition
     val reference_condition_argument
@@ -34,10 +34,10 @@ process ANALYZE_PSEUDOBULK {
 
     script:
     """
-    uv run --project '${projectDir}' --frozen python -m scripts.pseudobulk \\
+    uv run --project ${quoteShellArgument(projectDir)} --frozen python -m scripts.pseudobulk \\
         --samplesheet cohort.csv \\
         --input-dir inputs \\
-        --raw-layer '${raw_layer}' \\
+        --raw-layer=${raw_layer_argument} \\
         --min-cells-per-sample ${min_cells_per_sample} \\
         --min-donors-per-condition ${min_donors_per_condition} \\
         --reference-condition ${reference_condition_argument} \\
@@ -81,7 +81,7 @@ workflow {
             file("${projectDir}/scripts/differential_expression.py")
         ]),
         Channel.value([file("${projectDir}/pyproject.toml"), file("${projectDir}/uv.lock")]),
-        Channel.value(params.raw_layer.toString()),
+        Channel.value(quoteShellArgument(params.raw_layer)),
         Channel.value(params.min_cells_per_sample as Integer),
         Channel.value(params.min_donors_per_condition as Integer),
         Channel.value(quoteShellArgument(params.reference_condition ?: '')),

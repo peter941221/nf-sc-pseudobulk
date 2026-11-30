@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import csv
+import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+from anndata import read_h5ad
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 NEXTFLOW = os.environ.get("NEXTFLOW_BIN") or shutil.which("nextflow")
@@ -23,10 +25,7 @@ def _write_samplesheet(path: Path, rows: list[dict[str, str]]) -> None:
         writer.writerows(rows)
 
 
-def _run_invalid_samplesheet(tmp_path: Path, rows: list[dict[str, str]]) -> subprocess.CompletedProcess[str]:
-    samplesheet = tmp_path / "samplesheet.csv"
-    output = tmp_path / "results"
-    _write_samplesheet(samplesheet, rows)
+def _run_nextflow(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     environment["NXF_ANSI_LOG"] = "false"
 
@@ -35,12 +34,11 @@ def _run_invalid_samplesheet(tmp_path: Path, rows: list[dict[str, str]]) -> subp
             str(NEXTFLOW),
             "run",
             str(PROJECT_ROOT / "main.nf"),
-            "--samplesheet",
-            str(samplesheet),
             "--outdir",
-            str(output),
+            str(tmp_path / "results"),
             "-work-dir",
             str(tmp_path / "work"),
+            *args,
         ],
         cwd=PROJECT_ROOT,
         env=environment,
@@ -49,6 +47,50 @@ def _run_invalid_samplesheet(tmp_path: Path, rows: list[dict[str, str]]) -> subp
         timeout=180,
         check=False,
     )
+
+
+def _run_invalid_samplesheet(
+    tmp_path: Path, rows: list[dict[str, str]]
+) -> subprocess.CompletedProcess[str]:
+    samplesheet = tmp_path / "samplesheet.csv"
+    _write_samplesheet(samplesheet, rows)
+    return _run_nextflow(tmp_path, "--samplesheet", str(samplesheet))
+
+
+def test_nextflow_accepts_apostrophe_in_raw_layer(tmp_path: Path, sample_factory) -> None:
+    sample_path = sample_factory(tmp_path, "sample_01", "donor_01", "control", "batch_a")
+    layer = "donor's counts"
+    adata = read_h5ad(sample_path)
+    adata.layers[layer] = adata.layers.pop("counts")
+    adata.write_h5ad(sample_path)
+    samplesheet = tmp_path / "samplesheet.csv"
+    _write_samplesheet(
+        samplesheet,
+        [
+            {
+                "sample_id": "sample_01",
+                "donor_id": "donor_01",
+                "condition": "control",
+                "batch": "batch_a",
+                "input": sample_path.name,
+            }
+        ],
+    )
+
+    result = _run_nextflow(
+        tmp_path,
+        "--samplesheet",
+        str(samplesheet),
+        "--raw_layer",
+        layer,
+        "--min_donors_per_condition",
+        "1",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    summary = json.loads((tmp_path / "results" / "run_summary.json").read_text())
+    assert summary["raw_layer"] == layer
+    assert summary["pseudobulk_count"] == 2
 
 
 def _assert_failed_without_outputs(
