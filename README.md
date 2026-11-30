@@ -448,6 +448,18 @@ uv run --frozen python -m scripts.plot_expression \
 
 The command verifies the report's source hashes and writes vector PDF and SVG figures. Volcano plots show the log2 fold change and the within-cell-type adjusted p-value. The defaults highlight genes at adjusted p ≤ 0.05 and absolute log2 fold change ≥ 1. Zero and very small p-values are displayed at a maximum height of 300 on the negative log scale. Pathway lollipop plots show signed normalized enrichment scores for up to ten pathways per cell type, ordered by false discovery rate q-value and then by absolute score. A filled circle indicates q ≤ 0.05. The thresholds are display settings. The manifest records the source hashes, settings and file names.
 
+### Assemble a processed H5AD
+
+Run CellTypist on the integrated H5AD from the scVI-enabled integration, using a cohort with reviewed cell labels in `obs["cell_type"]`. Supply the cell QC outputs and the pseudo-bulk analysis of that same retained, reviewed cohort:
+
+```bash
+uv run --frozen python -m scripts.assemble_processed \
+  --annotated-dir results/annotation --qc-dir results/filtered \
+  --analysis-dir results/pseudobulk --outdir results/processed
+```
+
+The export matches retained cells by sample and barcode, verifies recorded cell totals against raw counts and recomputes each published pseudo-bulk column. In `processed.h5ad`, original counts stay in `layers["counts"]`, scVI coordinates in `obsm["X_scvi"]`, and cell labels, prediction confidence and QC fields in `obs`. In `uns["pseudobulk"]`, use `feature_ids` and `columns.index` for the two axes of the sparse `counts` matrix. Keep `processed_manifest.json` with the object. It records the source and output hashes and the analysis settings.
+
 ## Data and license
 
 Only synthetic or redistributable fixtures belong under `assets/test/`. Client data and private outputs must remain outside version control.
