@@ -72,6 +72,18 @@ uv run --frozen python -m scripts.prepare_10x --manifest samples_10x.csv --outdi
 nextflow run main.nf --samplesheet datasets/imported_10x/samplesheet.csv --outdir results/imported-10x
 ```
 
+### Convert an annotated Seurat RDS sample
+
+If the source is a Seurat RDS (an R file containing the saved single-cell object), run the exporter with R and SeuratObject 5.0.1 or later:
+
+```sh
+Rscript scripts/export_seurat_10x.R donor001.rds imported/donor001 RNA reviewed_cell_type
+```
+
+Export one RDS per sample. The optional assay and label column default to `RNA` and `cell_type`. The exporter takes the raw `counts` layer, checks that each value is a nonnegative 32-bit integer, writes the stored feature IDs and barcodes, and matches labels by barcode. If a Seurat v5 assay contains separate `counts.*` layers, review and join them in Seurat before export.
+
+In the 10x import manifest, point `input` to the exported directory and `annotations` to its `annotations.csv`. Supply the sample, donor, condition and batch fields, then run `scripts.prepare_10x` as above to produce the H5AD cohort.
+
 Choose a new import output directory for each cohort. The importer publishes it only after all samples pass validation.
 
 ### Filter cells and audit retention

@@ -32,6 +32,11 @@ jobs:
           chmod +x "$RUNNER_TEMP/nextflow"
           "$RUNNER_TEMP/nextflow" -version
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Install SeuratObject for RDS tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends r-cran-seuratobject
+          Rscript -e 'stopifnot(utils::packageVersion("SeuratObject") >= "5.0.1")'
       - run: uv sync --locked --extra cluster --extra annotation --extra scvi --extra scib
       - run: uv run --frozen ruff check scripts tests
       - run: uv run --frozen --extra cluster --extra annotation --extra scvi --extra scib pytest
