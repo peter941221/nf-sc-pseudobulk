@@ -24,6 +24,7 @@ cluster = ["scanpy[leiden]==1.12.6"]
 doublets = ["scrublet==0.2.3"]
 gpu = ["cupy-cuda12x>=14,<15", "cuda-toolkit[cudart,nvrtc]>=12,<13"]
 integration = ["harmonypy==2.1.0", "scanpy==1.12.6"]
+scib = ["scib-metrics==0.6.2"]
 scvi = ["harmonypy==2.1.0", "scanpy==1.12.6", "scvi-tools==1.5.2", "torch"]
 
 [tool.uv.sources]

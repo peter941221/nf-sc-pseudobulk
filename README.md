@@ -127,6 +127,16 @@ uv run --locked --extra scvi python -m scripts.integrate_cells \
 
 scVI trains on CPU using the same selected genes as PCA, the original integer counts, and the audited batch column. The H5AD adds `obsm['X_scvi']` and `obsm['X_umap_scvi']`. The run summary records the training budget, seed, device and package versions. The epoch count is the number of training passes requested and should be checked on each cohort.
 
+Score all three embeddings on the same cells with scIB (single-cell integration benchmarking):
+
+```sh
+uv run --locked --extra scib python -m scripts.compare_integration \
+  --input-h5ad results/integration-scvi/integration/integrated.h5ad \
+  --outdir results/integration-comparison
+```
+
+`scib_scores.csv` reports three scores. Batch silhouette measures how closely cells from different batches mix within each reference cell type. Integration local inverse Simpson index (iLISI) measures batch diversity among up to 30 nearest cells. Label silhouette measures how clearly the supplied cell types separate. Higher values are better for all three scores. Use `--label-key` to specify a reviewed reference label column. Each reference type needs representation in at least two batches. `label_batch_counts.csv` shows that coverage, and `umap_comparison.png` shows the same cells colored by batch and by label. The scores use the full embeddings, and the silhouette calculations use pairwise distances, so scoring time grows quadratically with cell count.
+
 ### Cluster a filtered cohort
 
 ```bash
