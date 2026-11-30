@@ -60,4 +60,5 @@ def test_scientific_report_renders_offline(cohort_factory, tmp_path: Path):
     assert "No cloud billing data is attached" in html
     assert "&lt;script&gt;" in html
     assert 'href="sources/sample_qc.csv"' in html
+    assert 'class="table-responsive"' in html
     assert (report.parent / "sources" / "donor_cell_proportions.csv").is_file()

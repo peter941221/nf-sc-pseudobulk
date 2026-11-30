@@ -43,7 +43,7 @@ def _table(header: tuple, rows) -> str:
         "| " + " | ".join("---" for _ in header) + " |",
     ]
     lines.extend("| " + " | ".join(_text(value) for value in row) + " |" for row in rows)
-    return "\n".join(lines)
+    return '::: {.table-responsive tabindex="0"}\n\n' + "\n".join(lines) + "\n\n:::"
 
 
 def _digest(path: Path) -> str:
