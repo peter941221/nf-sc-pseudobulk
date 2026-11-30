@@ -327,6 +327,8 @@ For a supplied cohort, remove `test` and set `--samplesheet`. Keep the H5AD inpu
 
 ## Generate a result report
 
+To include upstream checks on the report's first screen, place `cell_qc_summary.csv` and `cell_qc.csv` from cell filtering alongside the Nextflow outputs. Add `batch_design.json` and `batch_design_counts.csv` from the corresponding batch audit. Render the report after copying those files. The page surfaces flagged samples and batch audit findings next to their source links.
+
 Run a synthetic comparison and generate the HTML report from its output directory.
 
 ```bash

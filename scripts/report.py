@@ -30,6 +30,13 @@ COMPARISON_STATUS = {
     "no_eligible_cell_types": "No eligible cell types",
     "not_estimable": "No comparison could be fitted",
 }
+BATCH_STATUS = {
+    "FULL_RANK": "Batch and condition are separable at sample level",
+    "CONFOUNDED": "Batch and condition are confounded",
+    "BATCH_UNREPORTED": "Batch information is missing",
+    "SINGLE_BATCH": "Only one batch is present",
+    "SINGLE_CONDITION": "Only one condition is present",
+}
 
 
 def _read_by_cell_type(path: Path, *, delimiter: str = ",", limit: int | None = None) -> dict:
@@ -42,11 +49,13 @@ def _read_by_cell_type(path: Path, *, delimiter: str = ",", limit: int | None = 
     return groups
 
 
-def _table(headers, rows) -> str:
+def _table(headers, rows, *, flagged_rows: frozenset[int] = frozenset()) -> str:
     heading = "".join(f'<th scope="col">{escape(header)}</th>' for header in headers)
     body = "".join(
-        "<tr>" + "".join(f"<td>{escape(str(value))}</td>" for value in row) + "</tr>"
-        for row in rows
+        ('<tr class="flagged-row">' if index in flagged_rows else "<tr>")
+        + "".join(f"<td>{escape(str(value))}</td>" for value in row)
+        + "</tr>"
+        for index, row in enumerate(rows)
     )
     return (
         f'<div class="table-scroll"><table><thead><tr>{heading}</tr></thead>'
@@ -56,6 +65,94 @@ def _table(headers, rows) -> str:
 
 def _effect(value: str) -> str:
     return format(float(value), ".3g") if value else "Unavailable"
+
+
+def _qc_rows(samples: list[dict[str, str]]) -> list[tuple]:
+    status_labels = {
+        "PASS": "Pass",
+        "EMPTY": "No cells retained",
+        "LOW_RETENTION": "Retention below threshold",
+    }
+    rows = []
+    for row in samples:
+        mito = row["median_pct_mito"]
+        doublets = row["predicted_doublet_fraction"]
+        rows.append(
+            (
+                row["sample_id"],
+                status_labels.get(row["status"], row["status"]),
+                f"{row['cells_retained']} / {row['cells_before']}",
+                f"{float(row['retention_fraction']):.1%}",
+                f"{float(row['min_retention']):.1%}",
+                f"{float(mito):.1f}%" if mito else "Unavailable",
+                f"{float(doublets):.1%}" if doublets else "Unavailable",
+            )
+        )
+    return rows
+
+
+def _audit_overview(results_dir: Path) -> str:
+    sections = []
+    batch_path = results_dir / "batch_design.json"
+    if batch_path.is_file():
+        batch = json.loads(batch_path.read_text(encoding="utf-8"))
+        status = batch["status"]
+        status_label = BATCH_STATUS.get(status, str(status))
+        style = ' class="report-warning"' if status != "FULL_RANK" else ""
+        links = '<a href="batch_design.json">Batch audit record</a>'
+        if (results_dir / "batch_design_counts.csv").is_file():
+            links += ' · <a href="batch_design_counts.csv">Batch-by-condition counts</a>'
+        rank = batch.get("sample_design_rank")
+        rank_text = (
+            f" Model rank {escape(str(rank))} of {escape(str(batch['sample_design_columns']))}."
+            if rank is not None
+            else ""
+        )
+        sections.append(
+            f"<div{style}><p><strong>{escape(status_label)}.</strong> "
+            f"{escape(batch['reason'])}{rank_text}</p><p>{links}</p></div>"
+        )
+
+    summary = results_dir / "cell_qc_summary.csv"
+    if summary.is_file():
+        with summary.open(encoding="utf-8", newline="") as handle:
+            samples = list(csv.DictReader(handle))
+        flagged = frozenset(i for i, row in enumerate(samples) if row["status"] != "PASS")
+        links = '<a href="cell_qc_summary.csv">Sample filtering summary</a>'
+        if (results_dir / "cell_qc.csv").is_file():
+            links += ' · <a href="cell_qc.csv">Cell filtering decisions</a>'
+        if flagged:
+            n = len(flagged)
+            label = "sample needs" if n == 1 else "samples need"
+            sections.append(
+                f'<div class="report-warning"><p><strong>{n} {label} quality review.</strong></p>'
+                "</div>"
+            )
+        sections.append(
+            _table(
+                (
+                    "Sample",
+                    "Status",
+                    "Cells retained",
+                    "Retention",
+                    "Minimum retention",
+                    "Median mitochondrial %",
+                    "Predicted doublet %",
+                ),
+                _qc_rows(samples),
+                flagged_rows=flagged,
+            )
+            + f"<p>{links}</p>"
+        )
+
+    if not sections:
+        return ""
+    return (
+        '<section id="quality-audits" aria-labelledby="quality-audits-title">'
+        '<h2 id="quality-audits-title">Quality and batch checks</h2>'
+        + "\n".join(sections)
+        + "</section>"
+    )
 
 
 def _donor_rows(matrix_rows: list[dict], design: dict | None) -> list[tuple]:
@@ -190,6 +287,7 @@ def render_report(results_dir: Path) -> Path:
         contrast=escape(contrast),
         status=escape(status_label),
         inputs=escape(inputs),
+        audit_overview=_audit_overview(results_dir),
         min_cells=escape(str(run["min_cells_per_sample"])),
         min_donors=escape(str(run["min_donors_per_condition"])),
         overview=overview,

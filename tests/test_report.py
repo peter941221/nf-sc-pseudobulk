@@ -4,7 +4,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from anndata import read_h5ad
+from scipy import sparse
 
+from scripts.audit_batch_design import audit_batch_design
+from scripts.filter_cells import filter_cells
 from scripts.pseudobulk import run_analysis
 from scripts.report import render_report
 
@@ -81,6 +84,7 @@ def test_report_describes_counts_only(cohort_factory, tmp_path: Path) -> None:
     assert "Counts available" in report
     assert "No model fitted" in report
     assert "<h3>Gene results</h3>" not in report
+    assert 'id="quality-audits"' not in report
 
 
 def test_report_shows_non_estimable_design_reason(cohort_factory, tmp_path: Path) -> None:
@@ -103,3 +107,33 @@ def test_report_shows_non_estimable_design_reason(cohort_factory, tmp_path: Path
     assert "<td>B cell</td><td>3</td><td>3</td><td>Skipped</td>" in report
     assert "one or more model terms are confounded" in report
     assert "No model fitted" in report
+
+
+def test_report_surfaces_generated_quality_and_batch_warnings(cohort_factory, tmp_path: Path):
+    sheet, rows = cohort_factory(tmp_path / "inputs", confounded_batch=True)
+    changed_sample = sheet.parent / rows[0]["input"]
+    affected = read_h5ad(changed_sample)
+    counts = affected.layers["counts"].tolil()
+    counts[0] = 0
+    affected.layers["counts"] = sparse.csr_matrix(counts)
+    affected.write_h5ad(changed_sample)
+    filtered = filter_cells(sheet, tmp_path / "filtered", min_retention=1)
+    output = tmp_path / "results"
+    run_analysis(filtered, filtered.parent, "counts", 20, 3, output)
+    audit_batch_design(filtered, output)
+    for name in ("cell_qc_summary.csv", "cell_qc.csv"):
+        (output / name).write_bytes((filtered.parent / name).read_bytes())
+
+    path = render_report(output)
+    content = path.read_text(encoding="utf-8")
+    overview = content.split('id="quality-audits"', 1)[1].split('id="cell-types"', 1)[0]
+    assert "Batch and condition are confounded" in overview
+    assert "Model rank 2 of 3" in overview
+    assert "1 sample needs quality review" in overview
+    assert '<tr class="flagged-row"><td>control_01</td><td>Retention below threshold</td>' in overview
+    assert "<td>47 / 48</td>" in overview
+    assert "97.9%" in overview and "100.0%" in overview
+    assert "Median mitochondrial %" in overview and "Predicted doublet %" in overview
+    for name in ("batch_design.json", "batch_design_counts.csv", "cell_qc_summary.csv", "cell_qc.csv"):
+        assert f'href="{name}"' in overview
+        assert (output / name).is_file()
