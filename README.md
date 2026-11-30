@@ -240,6 +240,16 @@ nextflow run main.nf \
 
 The Python dependency lock is stored in `uv.lock`. The Nextflow manifest pins the runner to version 26.10.7.
 
+### Run from a parameter file
+
+The [example parameter file](assets/test/params.json) lists the sample sheet, output directory, comparison groups, count layer and quality thresholds in one place. From the repository root, run:
+
+```bash
+nextflow run main.nf -params-file assets/test/params.json
+```
+
+For a new cohort, copy the file and edit the sample sheet and output paths first. The reference and test values must match the `condition` column. Remove both values for a counts-only run. Relative paths start at the directory where you launch Nextflow. Choose the execution profile separately, such as `-profile docker` for the local CPU container.
+
 ## Run quality-control calculations on an NVIDIA GPU
 
 The optional `gpu` profile computes per-cell total counts, detected gene counts, and mitochondrial counts on a CUDA device. It records the backend, GPU model, and CuPy version in `run_summary.json`. Sample filtering, donor aggregation, PyDESeq2, and report generation run on the CPU.

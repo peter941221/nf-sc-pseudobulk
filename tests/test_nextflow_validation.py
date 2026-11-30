@@ -183,6 +183,27 @@ def test_nextflow_test_profile_publishes_differential_expression(tmp_path: Path)
     assert all(effect > 0 for effect in signal.values())
 
 
+def test_nextflow_accepts_client_parameter_file(tmp_path: Path) -> None:
+    example = PROJECT_ROOT / "assets" / "test" / "params.json"
+    params = json.loads(example.read_text(encoding="utf-8"))
+    params["min_cells_per_sample"] = 25
+    params["min_donors_per_condition"] = 2
+    params_path = tmp_path / "params.json"
+    params_path.write_text(json.dumps(params), encoding="utf-8")
+
+    result = _run_nextflow(tmp_path, "-params-file", str(params_path))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    summary = json.loads((tmp_path / "results" / "run_summary.json").read_text(encoding="utf-8"))
+    assert summary["sample_count"] == 6
+    assert summary["min_cells_per_sample"] == 25
+    assert summary["min_donors_per_condition"] == 2
+    comparison = summary["differential_expression"]
+    assert comparison["reference_condition"] == "control"
+    assert comparison["test_condition"] == "disease"
+    assert comparison["status"] == "complete"
+
+
 @pytest.mark.skipif(
     os.environ.get("NEXTFLOW_TEST_DOCKER") != "1",
     reason="Set NEXTFLOW_TEST_DOCKER=1 after building nf-sc-pseudobulk:local",
