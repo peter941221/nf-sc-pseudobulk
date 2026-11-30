@@ -56,6 +56,24 @@ Differential expression uses PyDESeq2, a Python implementation of the DESeq2 met
 
 Before fitting, the workflow builds the design matrix, a numeric encoding of donor, batch, and condition terms. It checks that the matrix has full column rank and leaves residual degrees of freedom. These checks detect designs where the requested condition effect cannot be distinguished from another term. The batch-by-condition table is a complementary sample-count summary. A cell type with insufficient donors or a non-estimable model is recorded and skipped while other cell types continue.
 
+### Import annotated 10x Matrix Market directories
+
+For 10x Cell Ranger outputs containing `matrix.mtx`, `features.tsv`, and `barcodes.tsv` (plain or gzip), prepare a CSV with these columns:
+
+```csv
+sample_id,donor_id,condition,batch,input,annotations
+sample_001,donor_001,control,batch_a,control_001/filtered_feature_bc_matrix,control_labels.csv
+```
+
+Each annotation CSV must contain `barcode,cell_type` with one label per barcode in the matching matrix. The importer joins labels by barcode, keeps only `Gene Expression` features, and copies the sparse integer counts to `layers['counts']`. Paths are relative to the import CSV or absolute. This entry point uses existing annotations.
+
+```bash
+uv run --frozen python -m scripts.prepare_10x --manifest samples_10x.csv --outdir datasets/imported_10x
+nextflow run main.nf --samplesheet datasets/imported_10x/samplesheet.csv --outdir results/imported-10x
+```
+
+Choose a new import output directory for each cohort. The importer publishes it only after all samples pass validation.
+
 ## Run locally
 
 The workflow was tested with Python 3.12, `uv` (a Python environment and dependency manager), and Nextflow 26.10.7 (the workflow runner). The exact Nextflow version is enforced in `nextflow.config`. Install these tools using the [official uv instructions](https://docs.astral.sh/uv/getting-started/installation/) and [official Nextflow instructions](https://www.nextflow.io/docs/latest/install.html), then run these commands from the repository root in Windows Subsystem for Linux 2 (WSL2) or Linux.
