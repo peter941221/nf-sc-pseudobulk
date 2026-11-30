@@ -108,6 +108,15 @@ uv run --frozen python -m scripts.audit_batch_design \
 
 The command writes sample and distinct donor counts for each batch and condition, including empty combinations. It checks whether a sample-level model can distinguish condition from batch. With `--require-identifiable`, it writes the audit before exiting unsuccessfully for confounding, unreported batches, or a single batch or condition. Per-cell-type donor designs still require their own checks before differential expression.
 
+Run Harmony to adjust the PCA coordinates for batch and generate UMAP coordinates before and after integration:
+
+```bash
+uv run --locked --extra integration python -m scripts.integrate_cells \
+  --samplesheet datasets/filtered/samplesheet.csv --outdir results/harmony
+```
+
+The integration command audits only the samples with cells in the analysis. If the design fails, the output directory contains the audit and no integration result. On success, `integration/integrated.h5ad` contains the baseline and Harmony embeddings and the original integer count layer. Use those counts for donor-level differential expression. Choose a new output directory for each run.
+
 ### Cluster a filtered cohort
 
 ```bash

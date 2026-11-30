@@ -350,6 +350,21 @@ wheels = [
 ]
 
 [[package]]
+name = "harmonypy"
+version = "2.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c5/5c/5824bb681062b5369602e633786233cd6423b5e42793c9d6009b29f0ba36/harmonypy-2.1.0.tar.gz", hash = "sha256:e255c927848564b2198c4b6d09de9402f5ab10e92dcb1be6f8a49164190b4a5c", size = 61069, upload-time = "2026-10-06T00:13:00.886Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9c/b6/99d2fb3a0fb76206fb1d7cf6e42c451b9b28db596588b9c5ec6dbf3efc03/harmonypy-2.1.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:db6c32b29b2590ace35cd3ae8aaf91cb9e7817e0df4802cc3b21371998310da3", size = 185460, upload-time = "2026-10-06T00:12:38.249Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/99/f13d6ec16802244cb3e5adb1666b2824cebe1cf240858903a79e5ad5b22d/harmonypy-2.1.0-cp312-cp312-macosx_11_0_x86_64.whl", hash = "sha256:083c624394a4ebe6db6e46729c92e0689187918347c931a7365e8a4d2f06e11e", size = 221862, upload-time = "2026-10-06T00:12:39.66Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/cb/479cdf791bd53e190506685bf2b4ffc420b0eca037be77835bed681780f3/harmonypy-2.1.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:653fdac4727358af5f1a08ea80d1d54dc285e27b4d36ccf2334facab6cbd8c25", size = 219290, upload-time = "2026-10-06T00:12:41.05Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/6b/b70139646ebc3fbf88b3013dc9d6385ca87e65019708f4d214e1c2b445e1/harmonypy-2.1.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:d9ee215bdf93387ccbf88e2fcc80a0a5748eba55c3caece26f222da1809ad5d9", size = 239074, upload-time = "2026-10-06T00:12:42.444Z" },
+]
+
+[[package]]
 name = "idna"
 version = "3.20"
 source = { registry = "https://pypi.org/simple" }
@@ -601,6 +616,10 @@ gpu = [
     { name = "cuda-toolkit", extra = ["cudart", "nvrtc"] },
     { name = "cupy-cuda12x" },
 ]
+integration = [
+    { name = "harmonypy" },
+    { name = "scanpy" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -615,16 +634,18 @@ requires-dist = [
     { name = "cuda-toolkit", extras = ["cudart", "nvrtc"], marker = "extra == 'gpu'", specifier = ">=12,<13" },
     { name = "cupy-cuda12x", marker = "extra == 'gpu'", specifier = ">=14,<15" },
     { name = "formulaic", specifier = ">=1.2,<2" },
+    { name = "harmonypy", marker = "extra == 'integration'", specifier = "==2.1.0" },
     { name = "matplotlib", marker = "extra == 'annotation'", specifier = ">=3.10,<4" },
     { name = "numpy", specifier = ">=2.0,<3" },
     { name = "pandas", specifier = ">=2.2,<3" },
     { name = "pydeseq2", specifier = ">=0.5,<0.6" },
     { name = "scanpy", marker = "extra == 'annotation'", specifier = "==1.12.6" },
+    { name = "scanpy", marker = "extra == 'integration'", specifier = "==1.12.6" },
     { name = "scanpy", extras = ["leiden"], marker = "extra == 'cluster'", specifier = "==1.12.6" },
     { name = "scipy", specifier = ">=1.14,<2" },
     { name = "scrublet", marker = "extra == 'doublets'", specifier = "==0.2.3" },
 ]
-provides-extras = ["annotation", "cluster", "doublets", "gpu"]
+provides-extras = ["annotation", "cluster", "doublets", "gpu", "integration"]
 
 [package.metadata.requires-dev]
 dev = [

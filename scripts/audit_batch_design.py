@@ -21,6 +21,13 @@ def audit_batch_design(samplesheet: Path, outdir: Path) -> dict[str, object]:
         [(s.batch, s.condition, s.donor_id) for s in samples],
         columns=["batch", "condition", "donor_id"],
     )
+    return audit_sample_metadata(metadata, outdir)
+
+
+def audit_sample_metadata(metadata: pd.DataFrame, outdir: Path) -> dict[str, object]:
+    """Audit one row per sample represented in the analysis."""
+    if metadata.empty:
+        raise ValueError("Batch design needs at least one sample with cells.")
     batches = sorted(metadata["batch"].unique())
     conditions = sorted(metadata["condition"].unique())
     combinations = pd.MultiIndex.from_product([batches, conditions], names=["batch", "condition"])
@@ -54,7 +61,7 @@ def audit_batch_design(samplesheet: Path, outdir: Path) -> dict[str, object]:
     report = {
         "status": status,
         "reason": reason,
-        "n_samples": len(samples),
+        "n_samples": len(metadata),
         "n_donors": int(metadata["donor_id"].nunique()),
         "batches": batches,
         "conditions": conditions,
