@@ -98,6 +98,16 @@ uv run --locked --extra doublets python -m scripts.filter_cells \
 
 Scrublet scores cells that passed the initial filters. The audit records each score and call, and predicted doublets carry the exclusion reason `PREDICTED_DOUBLET`. The summary records the threshold, number scored, and predicted doublet fraction among scored cells. Samples with at most 30 eligible cells are marked `TOO_FEW_CELLS`. If automatic threshold selection fails, scores are retained, calls are blank, and the sample is marked `THRESHOLD_UNAVAILABLE`. An explicit `--doublet-threshold` overrides the automatic threshold. Scrublet runs on the CPU. To combine it with GPU quality-control metrics, pass both `--extra doublets` and `--extra gpu` to `uv run`, and `--qc-backend cuda` to the filter.
 
+### Check batch and condition before integration
+
+```bash
+uv run --frozen python -m scripts.audit_batch_design \
+  --samplesheet datasets/filtered/samplesheet.csv --outdir results/batch-audit \
+  --require-identifiable
+```
+
+The command writes sample and distinct donor counts for each batch and condition, including empty combinations. It checks whether a sample-level model can distinguish condition from batch. With `--require-identifiable`, it writes the audit before exiting unsuccessfully for confounding, unreported batches, or a single batch or condition. Per-cell-type donor designs still require their own checks before differential expression.
+
 ### Cluster a filtered cohort
 
 ```bash
