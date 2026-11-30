@@ -133,6 +133,57 @@ def test_nextflow_test_profile_publishes_differential_expression(tmp_path: Path)
     assert all(effect > 0 for effect in signal.values())
 
 
+@pytest.mark.skipif(
+    os.environ.get("NEXTFLOW_TEST_DOCKER") != "1",
+    reason="Set NEXTFLOW_TEST_DOCKER=1 after building nf-sc-pseudobulk:local",
+)
+def test_nextflow_docker_matches_native_analysis(tmp_path: Path) -> None:
+    contrast = ("--reference_condition", "control", "--test_condition", "disease")
+    native = tmp_path / "native"
+    container = tmp_path / "container"
+    for target, profiles in ((native, "test"), (container, "test,docker")):
+        target.mkdir()
+        trace = target / "trace.tsv"
+        result = _run_nextflow(target, "-profile", profiles, "-with-trace", str(trace), *contrast)
+        assert result.returncode == 0, result.stdout + result.stderr
+        with trace.open(newline="", encoding="utf-8") as handle:
+            assert [row["status"] for row in csv.DictReader(handle, delimiter="\t")] == ["COMPLETED"]
+    docker_wrappers = list((container / "work").glob("*/*/.command.run"))
+    assert len(docker_wrappers) == 1
+    assert "docker run " in docker_wrappers[0].read_text()
+    task_script = docker_wrappers[0].with_name(".command.sh").read_text().splitlines()
+    assert any(line.startswith("python -m scripts.pseudobulk ") for line in task_script)
+
+    native_output, container_output = native / "results", container / "results"
+    for filename in (
+        "sample_qc.csv",
+        "pseudobulk_qc.csv",
+        "batch_condition.csv",
+        "pseudobulk_counts.mtx",
+        "pseudobulk_features.tsv",
+        "pseudobulk_samples.tsv",
+        "differential_expression_designs.csv",
+    ):
+        assert (native_output / filename).read_bytes() == (container_output / filename).read_bytes()
+    filename = "differential_expression.csv"
+    with (
+        (native_output / filename).open(newline="", encoding="utf-8") as native_handle,
+        (container_output / filename).open(newline="", encoding="utf-8") as container_handle,
+    ):
+        expected = list(csv.DictReader(native_handle))
+        actual = list(csv.DictReader(container_handle))
+    assert len(actual) == len(expected) == 8
+    for observed, reference in zip(actual, expected, strict=True):
+        for key in ("baseMean", "log2FoldChange", "lfcSE", "stat", "pvalue", "padj"):
+            value = reference.pop(key)
+            result = observed.pop(key)
+            if value:
+                assert float(result) == pytest.approx(float(value), rel=1e-8, abs=1e-12)
+            else:
+                assert result == value
+        assert observed == reference
+
+
 def _assert_failed_without_outputs(
     result: subprocess.CompletedProcess[str], tmp_path: Path, expected_message: str
 ) -> None:

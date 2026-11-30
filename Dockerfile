@@ -4,6 +4,9 @@ WORKDIR /opt/nf-sc-pseudobulk
 ENV UV_PYTHON_DOWNLOADS=never \
     PATH="/opt/nf-sc-pseudobulk/.venv/bin:$PATH"
 
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends procps \
+    && rm -rf /var/lib/apt/lists/*
 RUN python -m pip install --no-cache-dir uv==0.11.7
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project --no-cache

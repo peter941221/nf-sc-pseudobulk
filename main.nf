@@ -35,8 +35,14 @@ process ANALYZE_PSEUDOBULK {
 
     script:
     def uv_extra = qc_backend == 'cuda' ? '--extra gpu' : ''
+    if (task.ext.use_image_python && qc_backend != 'cpu') {
+        error 'The packaged runtime supports CPU QC. Use the gpu profile with the native runtime for CUDA.'
+    }
+    def python = task.ext.use_image_python
+        ? 'python'
+        : "uv run --project ${quoteShellArgument(projectDir)} --frozen ${uv_extra} python"
     """
-    uv run --project ${quoteShellArgument(projectDir)} --frozen ${uv_extra} python -m scripts.pseudobulk \\
+    ${python} -m scripts.pseudobulk \\
         --samplesheet cohort.csv \\
         --input-dir inputs \\
         --raw-layer=${raw_layer_argument} \\

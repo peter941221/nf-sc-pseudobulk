@@ -237,10 +237,20 @@ The GPU profile requires a CUDA-capable NVIDIA driver. It exits with an error if
 
 ## Run the analysis in a CPU container
 
-Build the image from the repository root. The image contains Python and the locked analysis dependencies. The commands below mount the synthetic inputs read-only and write the results to a separate directory.
+Build the image from the repository root and enable the `docker` Nextflow profile. Nextflow stages the inputs and starts the analysis with Python from the image. The host needs Nextflow and a working Docker daemon.
 
 ```bash
 docker build --tag nf-sc-pseudobulk:local .
+nextflow run main.nf -profile test,docker \
+  --reference_condition control --test_condition disease \
+  --outdir results/docker-nextflow
+```
+
+For a supplied cohort, use `-profile docker` with `--samplesheet`. The image uses CPU quality control. Use the native `gpu` profile for CUDA quality control.
+
+You can also run the Python analysis and report directly. These commands mount the synthetic inputs read-only and write the results to a separate directory.
+
+```bash
 mkdir -p results/docker-demo
 docker run --rm \
   --mount "type=bind,source=$PWD/assets/test,target=/inputs,readonly" \
