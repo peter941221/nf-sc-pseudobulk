@@ -381,6 +381,22 @@ The differential expression workflow reads reviewed cell type labels from `obs['
 
 The real paired-donor example is documented in [001_kang2018_reproduction.md](docs/001_kang2018_reproduction.md). That example validates paired stimulation analysis. Its source has no batch field, so it does not validate multi-center batch correction.
 
+## Interpret fitted contrasts with pathway enrichment
+
+Use preranked gene set enrichment analysis (GSEA) to ask whether genes in a pathway tend to move together. The input is the signed Wald statistic from each fitted cell type. Its sign follows the test condition relative to the reference, and its magnitude reflects the effect relative to its uncertainty. Use gene sets written with the same identifiers as `gene_id`.
+
+For the human gene symbols in the Kang example, download and extract the [Reactome 98 GMT archive](https://reactome.org/download/98/ReactomePathways.gmt.zip), then run:
+
+```bash
+uv run --locked --extra pathways python -m scripts.enrich_pathways \
+  --differential-expression results/kang/differential_expression.csv \
+  --gmt ReactomePathways.gmt --library-version 'Reactome 98' \
+  --gmt-sha256 a9feaa3ae9bbb746422cba77a669813de627fb15b7d7478b67c8d57020ec26ae \
+  --outdir results/kang-pathways
+```
+
+`pathway_enrichment.csv` reports the direction, matched-gene count, permutation p-value, GSEA false discovery rate (FDR) and the genes driving the enrichment. The FDR applies within each cell type. A zero p-value means that the sampled permutations produced no result as extreme as the observed score. `pathway_summary.json` records both input hashes, the release, random seed and cell types excluded for lack of variation or gene overlap. [GSEApy prerank documentation](https://gseapy.readthedocs.io/en/latest/run.html#gseapy.prerank).
+
 ## Data and license
 
 Only synthetic or redistributable fixtures belong under `assets/test/`. Client data and private outputs must remain outside version control.
