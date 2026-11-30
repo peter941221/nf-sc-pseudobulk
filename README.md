@@ -213,6 +213,28 @@ nextflow run main.nf -profile test -with-trace results/test-trace.txt
 
 The test profile uses 5,000 synthetic cells across six samples, two cell types, and three donors per condition. It writes outputs into `results/` and Nextflow work files into `work/`. Add `-with-timeline results/test-timeline.html` for a visual execution timeline. To regenerate the public inputs, run `uv run --frozen python -m tests.make_test_fixture --outdir assets/test`.
 
+Add `--cluster` to run preprocessing and clustering on the same cohort as the
+pseudo-bulk analysis. The tasks read the same inputs independently. Clustering
+uses `layers["counts"]` and publishes Leiden labels and two-dimensional UMAP
+coordinates under `clustering/`. Pseudo-bulk analysis uses the existing
+`obs["cell_type"]` assignments.
+
+```bash
+nextflow run main.nf -profile test,cpu --cluster --outdir results/test-cluster-cpu \
+  --reference_condition control --test_condition disease
+nextflow run main.nf -profile test,gpu --cluster --outdir results/test-cluster-gpu \
+  --cluster_python /path/to/rapids-environment/bin/python \
+  --reference_condition control --test_condition disease
+```
+
+The CPU task uses the locked Scanpy environment. For the GPU task, point
+`--cluster_python` to the RAPIDS environment described under preprocessing.
+For a real cohort, omit `test` and point `--samplesheet` at the filtered cohort.
+The test profile uses two principal components for its four genes.
+Use `--cluster_n_genes`, `--cluster_n_pcs`, `--cluster_n_neighbors` and
+`--cluster_seed` to set the analysis parameters. Clustering in Nextflow uses
+the native profiles. The packaged CPU profiles cover pseudo-bulk analysis.
+
 To run another cohort, keep the sample sheet and its H5AD files together and pass the sheet path.
 
 ```bash

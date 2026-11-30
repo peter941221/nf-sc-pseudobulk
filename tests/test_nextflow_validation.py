@@ -7,9 +7,11 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import pytest
 from anndata import read_h5ad
 from scipy.io import mminfo
+from scipy.sparse import vstack
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 NEXTFLOW = os.environ.get("NEXTFLOW_BIN") or shutil.which("nextflow")
@@ -202,6 +204,30 @@ def test_nextflow_accepts_client_parameter_file(tmp_path: Path) -> None:
     assert comparison["reference_condition"] == "control"
     assert comparison["test_condition"] == "disease"
     assert comparison["status"] == "complete"
+
+
+def test_nextflow_cpu_profile_clusters_the_5000_cell_cohort(tmp_path: Path) -> None:
+    pytest.importorskip("scanpy")
+    pytest.importorskip("igraph")
+    result = _run_nextflow(
+        tmp_path, "-profile", "test,cpu", "--cluster",
+        "--reference_condition", "control", "--test_condition", "disease",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    results = tmp_path / "results"
+    output = results / "clustering"
+    summary = json.loads((output / "cluster_summary.json").read_text(encoding="utf-8"))
+    assert summary["backend"] == "cpu"
+    assert summary["n_cells"] == 5000
+    clustered = read_h5ad(output / "clustered.h5ad")
+    fixture = PROJECT_ROOT / "assets" / "test"
+    with (fixture / "samplesheet.csv").open(newline="", encoding="utf-8") as handle:
+        sources = [read_h5ad(fixture / row["input"]) for row in csv.DictReader(handle)]
+    expected = vstack([source.layers["counts"] for source in sources])
+    assert (clustered.layers["counts"] != expected).nnz == 0
+    assert clustered.obsm["X_umap"].shape == (5000, 2)
+    assert np.isfinite(clustered.obsm["X_umap"]).all()
+    assert mminfo(results / "pseudobulk_counts.mtx")[:2] == (4, 12)
 
 
 @pytest.mark.skipif(

@@ -58,6 +58,48 @@ process ANALYZE_PSEUDOBULK {
     """
 }
 
+process CLUSTER_CELLS {
+    tag 'sample-cohort'
+    cpus 2
+
+    publishDir params.outdir, mode: 'copy'
+
+    input:
+    path samplesheet, stageAs: 'cohort/samplesheet.csv'
+    path h5ad_files, stageAs: 'cohort/*'
+    path analysis_scripts, stageAs: 'scripts/*'
+    path dependency_files, stageAs: 'dependencies/*'
+    val backend
+    val gpu_python
+    val n_genes
+    val n_pcs
+    val n_neighbors
+    val seed
+
+    output:
+    path 'clustering'
+
+    script:
+    if (task.ext.use_image_python) {
+        error 'Use the native cpu or gpu profile for clustering.'
+    }
+    if (backend == 'gpu' && !gpu_python) {
+        error 'Set --cluster_python to the Python executable in your RAPIDS environment.'
+    }
+    def python = backend == 'gpu'
+        ? quoteShellArgument(gpu_python)
+        : "uv run --project ${quoteShellArgument(projectDir)} --frozen --extra cluster python"
+    """
+    export OMP_NUM_THREADS=${task.cpus} OPENBLAS_NUM_THREADS=${task.cpus}
+    export MKL_NUM_THREADS=${task.cpus} NUMBA_NUM_THREADS=${task.cpus}
+    ${python} -m scripts.cluster_cells \\
+        --samplesheet cohort/samplesheet.csv \\
+        --outdir clustering \\
+        --backend ${quoteShellArgument(backend)} \\
+        --n-genes ${n_genes} --n-pcs ${n_pcs} --n-neighbors ${n_neighbors} --seed ${seed} --umap
+    """
+}
+
 workflow {
     if (!params.samplesheet) {
         error 'Set --samplesheet or run with -profile test.'
@@ -84,16 +126,34 @@ workflow {
         }
         .toList()
 
+    def source_scripts = [
+        file("${projectDir}/scripts/__init__.py"),
+        file("${projectDir}/scripts/pseudobulk.py"),
+        file("${projectDir}/scripts/differential_expression.py"),
+        file("${projectDir}/scripts/gpu_qc.py")
+    ]
+    def dependencies = Channel.value([
+        file("${projectDir}/pyproject.toml"), file("${projectDir}/uv.lock")
+    ])
+    if (params.cluster) {
+        CLUSTER_CELLS(
+            Channel.value(samplesheet_path),
+            input_files,
+            Channel.value(source_scripts + [file("${projectDir}/scripts/cluster_cells.py")]),
+            dependencies,
+            Channel.value(params.cluster_backend.toString()),
+            Channel.value(params.cluster_python ?: ''),
+            Channel.value(params.cluster_n_genes as Integer),
+            Channel.value(params.cluster_n_pcs as Integer),
+            Channel.value(params.cluster_n_neighbors as Integer),
+            Channel.value(params.cluster_seed as Integer)
+        )
+    }
     ANALYZE_PSEUDOBULK(
         Channel.value(samplesheet_path),
         input_files,
-        Channel.value([
-            file("${projectDir}/scripts/__init__.py"),
-            file("${projectDir}/scripts/pseudobulk.py"),
-            file("${projectDir}/scripts/differential_expression.py"),
-            file("${projectDir}/scripts/gpu_qc.py")
-        ]),
-        Channel.value([file("${projectDir}/pyproject.toml"), file("${projectDir}/uv.lock")]),
+        Channel.value(source_scripts),
+        dependencies,
         Channel.value(quoteShellArgument(params.raw_layer)),
         Channel.value(params.min_cells_per_sample as Integer),
         Channel.value(params.min_donors_per_condition as Integer),
