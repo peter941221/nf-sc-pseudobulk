@@ -127,7 +127,7 @@ def _mitochondrial_mask(adata: ad.AnnData, gene_ids: pd.Index) -> tuple[np.ndarr
         symbols = adata.var[column].astype("string")
         has_symbol = symbols.notna() & symbols.str.strip().ne("")
         if has_symbol.any():
-            identifiers = gene_ids.to_numpy(dtype=object)
+            identifiers = gene_ids.to_numpy(dtype=object, copy=True)
             identifiers[has_symbol.to_numpy()] = symbols[has_symbol].astype(str).to_numpy()
             mask = np.asarray(pd.Series(identifiers).str.upper().str.startswith("MT-"), dtype=bool)
             return mask, f"var.{column} with feature-ID fallback"

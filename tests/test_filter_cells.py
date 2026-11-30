@@ -18,7 +18,7 @@ def test_cell_filter_preserves_counts_and_audits_exclusions(
     sample = ad.AnnData(
         matrix,
         obs=pd.DataFrame({"cell_type": "B cell"}, index=[f"cell{i}" for i in range(len(rows))]),
-        var=pd.DataFrame(index=["gene", "MT-gene"]),
+        var=pd.DataFrame({"gene_symbols": ["gene", "MT-gene"]}, index=["g1", "g2"]),
     )
     sample.layers["counts"] = matrix
     sample.write_h5ad(tmp_path / "sample.h5ad")
@@ -44,6 +44,7 @@ def test_cell_filter_preserves_counts_and_audits_exclusions(
     assert "HIGH_MITOCHONDRIAL_PERCENT" in audit.loc["cell8", "reason"]
     filtered = ad.read_h5ad(output.parent / "sample_001.h5ad")
     assert list(filtered.obs_names) == [f"cell{i}" for i in range(6)]
+    assert list(filtered.var_names) == ["g1", "g2"]
     assert (filtered.layers["counts"] != matrix[:6]).nnz == 0
     summary = pd.read_csv(output.parent / "cell_qc_summary.csv").iloc[0]
     assert summary["cells_before"] == 9

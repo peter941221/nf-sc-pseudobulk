@@ -96,5 +96,5 @@ def test_import_10x_unlabeled_cohort_can_run_cell_qc(tenx_manifest: Path) -> Non
     data = ad.read_h5ad(filtered_sheet.parent / "sample_001.h5ad")
     assert "cell_type" not in data.obs
     assert list(data.obs_names) == ["bc1", "bc2"]
-    assert list(data.var_names) == ["Gene A", "MT-Gene"]
+    assert list(data.var_names) == ["g1", "g2"]
     np.testing.assert_array_equal(data.layers["counts"].toarray(), [[2, 3], [0, 7]])
