@@ -72,7 +72,7 @@ uv run --frozen python -m scripts.prepare_10x --manifest samples_10x.csv --outdi
 nextflow run main.nf --samplesheet datasets/imported_10x/samplesheet.csv --outdir results/imported-10x
 ```
 
-For samples awaiting annotation, add `--allow-unlabeled` and leave their `annotations` fields blank or omit the column. The output preserves the count layer, barcodes and feature IDs for cell filtering, clustering and annotation. Supply reviewed `cell_type` labels before running pseudo-bulk analysis.
+For samples awaiting annotation, add `--allow-unlabeled` and leave their `annotations` fields blank or omit the column. The output preserves the count layer, barcodes and feature IDs for cell filtering, clustering and annotation. Apply reviewed labels before running pseudo-bulk analysis.
 
 ### Convert an annotated Seurat RDS sample
 
@@ -185,6 +185,20 @@ uv run --locked --extra annotation python -m scripts.review_annotation \
 ```
 
 Dot area shows the fraction of cells with a nonzero count and color shows mean log-transformed expression. Normalization uses each cell's total counts across all genes. The stratified CSV breaks down the same metrics by reference and predicted label, donor, and condition when available. The plots and tables support manual review and leave both reference and predicted labels intact.
+
+### Apply reviewed cell types
+
+Prepare a CSV with `sample_id,barcode,reviewed_cell_type`. Use the sample IDs and barcodes in the annotation export, and fill `reviewed_cell_type` from the completed review. Include one row for every cell in the filtered sample sheet. The same barcode can occur in different samples.
+
+```bash
+uv run --frozen python -m scripts.apply_reviewed_labels \
+  --samplesheet datasets/filtered/samplesheet.csv --labels reviewed_labels.csv \
+  --outdir datasets/reviewed
+nextflow run main.nf --samplesheet datasets/reviewed/samplesheet.csv \
+  --outdir results/reviewed
+```
+
+The command writes a new set of H5AD files with the reviewed `cell_type` column. Original counts and feature IDs are preserved. `reviewed_label_audit.csv` records previous and reviewed labels, and `reviewed_label_summary.json` records coverage and the SHA-256 of the review CSV. Duplicate, missing, or unknown cell identifiers stop publication of the cohort.
 
 ## Run locally
 
