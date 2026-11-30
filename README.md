@@ -134,7 +134,7 @@ uv run --frozen pytest
 nextflow run main.nf -profile test -with-trace results/test-trace.txt
 ```
 
-The test profile uses six fully synthetic samples, two cell types, and three donors per condition. It writes outputs into `results/` and Nextflow work files into `work/`.
+The test profile uses 5,000 synthetic cells across six samples, two cell types, and three donors per condition. It writes outputs into `results/` and Nextflow work files into `work/`. Add `-with-timeline results/test-timeline.html` for a visual execution timeline. To regenerate the public inputs, run `uv run --frozen python -m tests.make_test_fixture --outdir assets/test`.
 
 To run another cohort, keep the sample sheet and its H5AD files together and pass the sheet path.
 

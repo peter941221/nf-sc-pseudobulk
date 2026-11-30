@@ -109,6 +109,10 @@ def test_nextflow_test_profile_publishes_differential_expression(tmp_path: Path)
     output = tmp_path / "results"
     rows, columns, *_ = mminfo(output / "pseudobulk_counts.mtx")
     assert (rows, columns) == (4, 12)
+    with (output / "sample_qc.csv").open(encoding="utf-8", newline="") as handle:
+        qc_rows = list(csv.DictReader(handle))
+    assert len(qc_rows) == 12
+    assert sum(int(row["n_cells"]) for row in qc_rows) == 5000
     summary = json.loads((output / "differential_expression_summary.json").read_text())
     assert summary["status"] == "complete"
     assert {design["cell_type"]: design["status"] for design in summary["designs"]} == {
