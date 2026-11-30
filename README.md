@@ -74,6 +74,20 @@ nextflow run main.nf --samplesheet datasets/imported_10x/samplesheet.csv --outdi
 
 Choose a new import output directory for each cohort. The importer publishes it only after all samples pass validation.
 
+### Filter cells and audit retention
+
+For an annotated H5AD cohort, optionally filter out cells before running Nextflow:
+
+```bash
+uv run --frozen python -m scripts.filter_cells \
+  --samplesheet datasets/imported_10x/samplesheet.csv --outdir datasets/filtered
+nextflow run main.nf --samplesheet datasets/filtered/samplesheet.csv --outdir results/filtered
+```
+
+The filter always removes zero-count cells. Within each sample it flags low log-transformed total counts, low log-transformed detected-gene counts, and high mitochondrial percentage using the median and a configurable multiple of the median absolute deviation (MAD). A zero or unavailable MAD leaves that metric's filter disabled. `cell_qc.csv` records each barcode's decision, and `cell_qc_summary.csv` records thresholds, mitochondrial percentage, and retention. A sample below `--min-retention` is flagged for review. Samples with zero remaining cells stay in the sample sheet and contribute no counts. Retained cells keep their original count values.
+
+To calculate the three per-cell metrics on an NVIDIA GPU, use `uv run --frozen --extra gpu python -m scripts.filter_cells` with `--qc-backend cuda`.
+
 ## Run locally
 
 The workflow was tested with Python 3.12, `uv` (a Python environment and dependency manager), and Nextflow 26.10.7 (the workflow runner). The exact Nextflow version is enforced in `nextflow.config`. Install these tools using the [official uv instructions](https://docs.astral.sh/uv/getting-started/installation/) and [official Nextflow instructions](https://www.nextflow.io/docs/latest/install.html), then run these commands from the repository root in Windows Subsystem for Linux 2 (WSL2) or Linux.
@@ -186,7 +200,7 @@ Matrix Market is a text-based sparse matrix format. Its row order is recorded in
 
 For each cell type, paired samples use the design `~ donor_id + condition`. Independent samples use `~ condition`, or `~ batch + condition` when a real batch label is available. The workflow checks design-matrix rank and residual degrees of freedom before fitting PyDESeq2. Adjusted p-values are corrected within each cell type, not across all cell types together.
 
-Input objects need cell type labels. MAD filtering, doublet detection, normalization, integration, automatic cell annotation, pathway analysis, HPC profiles, and cloud profiles remain out of scope. GPU execution currently covers per-cell quality-control calculations.
+Input objects need cell type labels. Doublet detection, normalization, integration, automatic cell annotation, pathway analysis, HPC profiles, and cloud profiles remain out of scope. GPU execution currently covers per-cell quality-control calculations.
 
 The real paired-donor example is documented in [001_kang2018_reproduction.md](docs/001_kang2018_reproduction.md). That example validates paired stimulation analysis. Its source has no batch field, so it does not validate multi-center batch correction.
 
