@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+from html.parser import HTMLParser
+from pathlib import Path
+
+from anndata import read_h5ad
+
+from scripts.pseudobulk import run_analysis
+from scripts.report import render_report
+
+
+class ReportLinks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.links: set[str] = set()
+
+    def handle_starttag(self, tag, attrs) -> None:
+        if tag == "a":
+            self.links.add(dict(attrs)["href"])
+
+
+def test_report_shows_paired_donors_qc_skips_and_source_files(
+    cohort_factory, tmp_path: Path
+) -> None:
+    samplesheet, _ = cohort_factory(
+        tmp_path / "inputs", disease_donors=4, paired=True, variable_counts=True
+    )
+    sample_path = samplesheet.parent / "disease_04.h5ad"
+    adata = read_h5ad(sample_path)
+    labels = adata.obs["cell_type"].astype(str)
+    labels.iloc[0] = "Minority <cells>"
+    labels.loc[labels == "T cell"] = "Sparse type"
+    adata.obs["cell_type"] = labels
+    adata.write_h5ad(sample_path)
+
+    output = tmp_path / "results"
+    run_analysis(
+        samplesheet,
+        samplesheet.parent,
+        "counts",
+        20,
+        3,
+        output,
+        reference_condition="control",
+        test_condition="disease",
+    )
+    path = render_report(output)
+    report = path.read_text(encoding="utf-8")
+    assert path == output / "report.html"
+    assert "disease vs control (reference)" in report
+    assert "<td>B cell</td><td>3</td><td>4</td><td>Analyzed</td>" in report
+    assert "<td>P01</td><td>control</td>" in report
+    assert "<td>control_01</td><td>Included</td>" in report
+    assert "<td>P04</td><td>disease</td>" in report
+    assert "<td>disease_04</td><td>Excluded: incomplete pair</td>" in report
+    assert "<td>Minority &lt;cells&gt;</td><td>0</td><td>0</td><td>Skipped</td>" in report
+    assert "No sample reached the minimum cell count" in report
+    assert "<td>Sparse type</td><td>0</td><td>1</td><td>Skipped</td>" in report
+    assert "Fewer than 3 donors" in report
+    assert "<td>ENSG1</td>" in report
+
+    parser = ReportLinks()
+    parser.feed(report)
+    assert {
+        "sample_qc.csv",
+        "pseudobulk_samples.tsv",
+        "differential_expression.csv",
+    } <= parser.links
+    assert all((output / href).is_file() for href in parser.links if not href.startswith("#"))
+
+
+def test_report_describes_counts_only(cohort_factory, tmp_path: Path) -> None:
+    samplesheet, _ = cohort_factory(tmp_path / "inputs")
+    output = tmp_path / "results"
+    run_analysis(samplesheet, samplesheet.parent, "counts", 20, 3, output)
+
+    report = render_report(output).read_text(encoding="utf-8")
+
+    assert "<dd>Counts only</dd>" in report
+    assert "Comparison not requested" in report
+    assert "Counts available" in report
+    assert "No model fitted" in report
+    assert "<h3>Gene results</h3>" not in report
+
+
+def test_report_shows_non_estimable_design_reason(cohort_factory, tmp_path: Path) -> None:
+    samplesheet, _ = cohort_factory(tmp_path / "inputs", confounded_batch=True)
+    output = tmp_path / "results"
+    run_analysis(
+        samplesheet,
+        samplesheet.parent,
+        "counts",
+        20,
+        3,
+        output,
+        reference_condition="control",
+        test_condition="disease",
+    )
+
+    report = render_report(output).read_text(encoding="utf-8")
+
+    assert "No comparison could be fitted" in report
+    assert "<td>B cell</td><td>3</td><td>3</td><td>Skipped</td>" in report
+    assert "one or more model terms are confounded" in report
+    assert "No model fitted" in report

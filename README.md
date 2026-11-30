@@ -96,6 +96,21 @@ nextflow run main.nf \
 
 The Python dependency lock is stored in `uv.lock`. The Nextflow manifest pins the runner to version 26.10.7.
 
+## Generate a result report
+
+Run a synthetic comparison and generate the HTML report from its output directory.
+
+```bash
+nextflow run main.nf -profile test \
+  --reference_condition control --test_condition disease \
+  --outdir results/report-demo
+uv run --frozen python -m scripts.report --results-dir results/report-demo
+```
+
+Open `results/report-demo/report.html` in a browser. The report shows which cell types were analyzed or skipped, why they were skipped, which donor counts entered the model, and a preview of the gene results. The `control` and `disease` labels in this demo refer to simulated groups. For a count-only run, the report shows the retained donor counts and the quality-control decisions.
+
+Use the same report command with any completed workflow output directory. Keep `report.html` alongside the original result files so its relative links work when the directory is moved. The page works offline, and the result files linked from it include donor and sample identifiers.
+
 ## Outputs
 
 Matrix Market is a text-based sparse matrix format. Its row order is recorded in `pseudobulk_features.tsv`, and its column order is recorded in `pseudobulk_samples.tsv`.
