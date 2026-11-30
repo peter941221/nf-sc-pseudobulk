@@ -107,6 +107,26 @@ nextflow run main.nf -profile test,gpu --outdir results/gpu-test
 
 The GPU profile requires a CUDA-capable NVIDIA driver. It exits with an error if CUDA cannot initialize.
 
+## Run the analysis in a CPU container
+
+Build the image from the repository root. The image contains Python and the locked analysis dependencies. The commands below mount the synthetic inputs read-only and write the results to a separate directory.
+
+```bash
+docker build --tag nf-sc-pseudobulk:local .
+mkdir -p results/docker-demo
+docker run --rm \
+  --mount "type=bind,source=$PWD/assets/test,target=/inputs,readonly" \
+  --mount "type=bind,source=$PWD/results/docker-demo,target=/output" \
+  nf-sc-pseudobulk:local python -m scripts.pseudobulk \
+  --samplesheet /inputs/samplesheet.csv --input-dir /inputs \
+  --reference-condition control --test-condition disease --outdir /output
+docker run --rm \
+  --mount "type=bind,source=$PWD/results/docker-demo,target=/output" \
+  nf-sc-pseudobulk:local python -m scripts.report --results-dir /output
+```
+
+The container commands run the Python analysis and report directly. Open `results/docker-demo/report.html` beside the generated tables.
+
 ## Generate a result report
 
 Run a synthetic comparison and generate the HTML report from its output directory.
