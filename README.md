@@ -377,7 +377,7 @@ Matrix Market is a text-based sparse matrix format. Its row order is recorded in
 
 For each cell type, paired samples use the design `~ donor_id + condition`. Independent samples use `~ condition`, or `~ batch + condition` when a real batch label is available. The workflow checks design-matrix rank and residual degrees of freedom before fitting PyDESeq2. Adjusted p-values are corrected within each cell type, not across all cell types together.
 
-The differential expression workflow reads reviewed cell type labels from `obs['cell_type']`. Optional commands support clustering and CellTypist predictions. Integration, pathway analysis, HPC profiles, and cloud profiles remain out of scope.
+The differential expression workflow reads reviewed cell type labels from `obs['cell_type']`. Separate commands support clustering, batch integration, CellTypist predictions and interpretation of fitted contrasts. The Slurm/Apptainer and AWS Batch profiles have local configuration checks and still need execution on their target infrastructure.
 
 The real paired-donor example is documented in [001_kang2018_reproduction.md](docs/001_kang2018_reproduction.md). That example validates paired stimulation analysis. Its source has no batch field, so it does not validate multi-center batch correction.
 
@@ -396,6 +396,22 @@ uv run --locked --extra pathways python -m scripts.enrich_pathways \
 ```
 
 `pathway_enrichment.csv` reports the direction, matched-gene count, permutation p-value, GSEA false discovery rate (FDR) and the genes driving the enrichment. The FDR applies within each cell type. A zero p-value means that the sampled permutations produced no result as extreme as the observed score. `pathway_summary.json` records both input hashes, the release, random seed and cell types excluded for lack of variation or gene overlap. [GSEApy prerank documentation](https://gseapy.readthedocs.io/en/latest/run.html#gseapy.prerank).
+
+### Infer transcription factor activity
+
+The signed network associates each regulator with genes that it activates or represses. Decoupler fits a univariate linear model (ULM) relating those signed weights to the Wald statistics of the fitted contrast. A positive activity score means the expression changes agree with the network's predicted direction in the test condition.
+
+For human gene symbols, use the [CollecTRI 2.0 network](https://zenodo.org/records/8192729) and its `CollecTRI_regulons.csv` file:
+
+```bash
+uv run --locked --extra tf python -m scripts.infer_tf_activity \
+  --differential-expression results/kang/differential_expression.csv \
+  --network CollecTRI_regulons.csv --network-version 'CollecTRI 2.0 (Zenodo 8192729)' \
+  --network-sha256 4473c9189dd53dacc80297709ad1452dda1086a1cc2185f9a56146c261668701 \
+  --outdir results/kang-tf
+```
+
+`tf_activity.csv` includes the score, matched target count, two-sided p-value and Benjamini-Hochberg adjusted p-value for each cell type and regulator. The p-values use double precision to preserve small probabilities. Interpret the scores as evidence from the target genes. For example, a positive STAT1 score can support a response even when STAT1's own RNA abundance changes little. `tf_activity_summary.json` records the data and network hashes, target threshold and cell-type eligibility. [Decoupler ULM documentation](https://decoupler.readthedocs.io/en/latest/api/generated/decoupler.mt.ulm.html).
 
 ## Data and license
 

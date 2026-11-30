@@ -39,11 +39,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends r-cran-seuratobject
           Rscript -e 'stopifnot(utils::packageVersion("SeuratObject") >= "5.0.1")'
-      - run: uv sync --locked --extra cluster --extra annotation --extra scvi --extra scib --extra pathways
+      - run: uv sync --locked --extra cluster --extra annotation --extra scvi --extra scib --extra pathways --extra tf
       - name: Build the Nextflow analysis image
         run: docker build --tag nf-sc-pseudobulk:local .
       - run: uv run --frozen ruff check scripts tests
-      - run: uv run --frozen --extra cluster --extra annotation --extra scvi --extra scib --extra pathways pytest
+      - run: uv run --frozen --extra cluster --extra annotation --extra scvi --extra scib --extra pathways --extra tf pytest
         env:
           JAX_PLATFORMS: cpu
           OMP_NUM_THREADS: '1'
