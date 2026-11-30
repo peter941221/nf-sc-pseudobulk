@@ -62,6 +62,7 @@ def cluster_cells(
     n_pcs: int = 30,
     n_neighbors: int = 15,
     resolution: float = 1.0,
+    umap: bool = False,
 ) -> Path:
     if outdir.exists():
         raise ValueError(f"Output directory already exists: {outdir}")
@@ -97,6 +98,8 @@ def cluster_cells(
             cohort, n_neighbors=n_neighbors, use_rep="X_pca", algorithm="brute", rng=seed
         )
         rsc.tl.leiden(cohort, resolution=resolution, rng=seed, n_iterations=LEIDEN_ITERATIONS)
+        if umap:
+            rsc.tl.umap(cohort, rng=seed)
         rsc.get.anndata_to_CPU(cohort)
         cp.cuda.Device().synchronize()
     else:
@@ -114,6 +117,8 @@ def cluster_cells(
             directed=False,
             n_iterations=LEIDEN_ITERATIONS,
         )
+        if umap:
+            sc.tl.umap(cohort, random_state=seed)
 
     elapsed = perf_counter() - start
     summary = {
@@ -130,6 +135,7 @@ def cluster_cells(
         "n_neighbors": n_neighbors,
         "resolution": resolution,
         "leiden_iterations": LEIDEN_ITERATIONS,
+        "umap": umap,
         "analysis_seconds": elapsed,
     }
     if "cell_type" in cohort.obs:
@@ -164,6 +170,7 @@ def main() -> None:
     parser.add_argument("--n-pcs", type=int, default=30)
     parser.add_argument("--n-neighbors", type=int, default=15)
     parser.add_argument("--resolution", type=float, default=1.0)
+    parser.add_argument("--umap", action="store_true", help="Also compute two-dimensional UMAP.")
     try:
         print(cluster_cells(**vars(parser.parse_args())))
     except (ImportError, OSError, ValueError, RuntimeError) as error:
