@@ -4,8 +4,10 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from scipy import sparse
 from scipy.io import mmread
 
+from scripts.differential_expression import run_differential_expression
 from scripts.pseudobulk import run_analysis
 
 
@@ -53,6 +55,13 @@ def test_cell_type_with_too_few_donors_is_marked_and_skipped(
     assert summary["status"] == "no_eligible_pseudobulk_groups"
     qc = pd.read_csv(output / "pseudobulk_qc.csv")
     assert set(qc["status"]) == {"INSUFFICIENT_DONORS"}
+
+    summary = run_analysis(
+        samplesheet, tmp_path, "counts", 20, 3, output,
+        reference_condition="control", test_condition="disease",
+    )
+    assert summary["differential_expression"]["status"] == "no_eligible_cell_types"
+    assert pd.read_csv(output / "differential_expression_designs.csv").empty
 
 
 def test_missing_counts_layer_fails_with_sample_context(
@@ -233,3 +242,164 @@ def test_mitochondrial_qc_uses_gene_symbols_when_feature_ids_are_stable_ids(
     qc = pd.read_csv(output / "sample_qc.csv")
     assert qc["median_pct_mito"].notna().all()
     assert qc["mitochondrial_feature_source"].eq("var.gene_symbols with feature-ID fallback").all()
+
+
+def test_paired_differential_expression_detects_known_increase(
+    cohort_factory, tmp_path: Path
+) -> None:
+    gene_ids = ("IFITM1",) + tuple(f"GENE{index:03d}" for index in range(1, 100))
+    samplesheet, _ = cohort_factory(
+        tmp_path,
+        disease_donors=6,
+        control_donors=6,
+        paired=True,
+        variable_counts=True,
+        gene_ids=gene_ids,
+    )
+    output = tmp_path / "results"
+
+    summary = run_analysis(
+        samplesheet,
+        tmp_path,
+        "counts",
+        20,
+        3,
+        output,
+        reference_condition="control",
+        test_condition="disease",
+    )
+
+    assert summary["differential_expression"]["status"] == "complete"
+    designs = pd.read_csv(output / "differential_expression_designs.csv")
+    assert set(designs["design"]) == {"~ donor_id + condition"}
+    assert designs["n_paired_donors"].eq(6).all()
+    results = pd.read_csv(output / "differential_expression.csv")
+    signal = results[(results["gene_id"] == "IFITM1") & (results["cell_type"] == "B cell")].iloc[0]
+    assert signal["log2FoldChange"] > 0
+    assert signal["padj"] < 0.05
+
+
+def test_independent_differential_expression_adjusts_for_balanced_batch(
+    cohort_factory, tmp_path: Path
+) -> None:
+    gene_ids = ("IFITM1",) + tuple(f"GENE{index:03d}" for index in range(1, 100))
+    samplesheet, _ = cohort_factory(
+        tmp_path,
+        disease_donors=6,
+        control_donors=6,
+        variable_counts=True,
+        gene_ids=gene_ids,
+    )
+    output = tmp_path / "results"
+
+    summary = run_analysis(
+        samplesheet,
+        tmp_path,
+        "counts",
+        20,
+        3,
+        output,
+        reference_condition="control",
+        test_condition="disease",
+    )
+
+    assert summary["differential_expression"]["status"] == "complete"
+    designs = pd.read_csv(output / "differential_expression_designs.csv")
+    assert set(designs["design"]) == {"~ batch + condition"}
+    results = pd.read_csv(output / "differential_expression.csv")
+    signal = results[(results["gene_id"] == "IFITM1") & (results["cell_type"] == "B cell")].iloc[0]
+    assert signal["log2FoldChange"] > 0
+    assert signal["padj"] < 0.05
+
+
+def test_incomplete_pair_is_excluded_and_reported_per_cell_type(
+    cohort_factory, write_samplesheet, tmp_path: Path
+) -> None:
+    gene_ids = ("IFITM1",) + tuple(f"GENE{index:03d}" for index in range(1, 80))
+    samplesheet, rows = cohort_factory(
+        tmp_path,
+        disease_donors=4,
+        control_donors=4,
+        paired=True,
+        variable_counts=True,
+        gene_ids=gene_ids,
+    )
+    retained_rows = [
+        row for row in rows if not (row["donor_id"] == "P04" and row["condition"] == "disease")
+    ]
+    write_samplesheet(samplesheet, retained_rows)
+    output = tmp_path / "results"
+
+    summary = run_analysis(
+        samplesheet,
+        tmp_path,
+        "counts",
+        20,
+        3,
+        output,
+        reference_condition="control",
+        test_condition="disease",
+    )
+
+    assert summary["differential_expression"]["status"] == "complete"
+    designs = pd.read_csv(output / "differential_expression_designs.csv")
+    assert designs["n_paired_donors"].eq(3).all()
+    assert designs["n_excluded_incomplete_donors"].eq(1).all()
+    assert designs["n_samples"].eq(6).all()
+
+
+def test_differential_expression_skips_cell_type_missing_one_condition() -> None:
+    metadata = pd.DataFrame(
+        {
+            "pseudobulk_id": ["PB000001", "PB000002", "PB000003"],
+            "donor_id": ["D01", "D02", "D03"],
+            "condition": ["control", "control", "control"],
+            "cell_type": ["B cells", "B cells", "B cells"],
+            "batch": ["batch_a", "batch_b", "batch_a"],
+        }
+    )
+
+    results, designs = run_differential_expression(
+        count_matrix=sparse.csr_matrix([[10, 5, 3], [12, 6, 4], [11, 4, 3]]),
+        feature_ids=["GENE1", "GENE2", "GENE3"],
+        sample_metadata=metadata,
+        reference_condition="control",
+        test_condition="disease",
+        min_donors_per_condition=2,
+    )
+
+    assert results.empty
+    assert designs.loc[0, "status"] == "INSUFFICIENT_DONORS"
+    assert "disease=0" in designs.loc[0, "reason"]
+
+
+def test_confounded_batch_and_condition_is_reported_as_not_estimable(
+    cohort_factory, tmp_path: Path
+) -> None:
+    gene_ids = ("IFITM1",) + tuple(f"GENE{index:03d}" for index in range(1, 60))
+    samplesheet, _ = cohort_factory(
+        tmp_path,
+        disease_donors=4,
+        control_donors=4,
+        variable_counts=True,
+        gene_ids=gene_ids,
+        confounded_batch=True,
+    )
+    output = tmp_path / "results"
+
+    summary = run_analysis(
+        samplesheet,
+        tmp_path,
+        "counts",
+        20,
+        3,
+        output,
+        reference_condition="control",
+        test_condition="disease",
+    )
+
+    assert summary["differential_expression"]["status"] == "not_estimable"
+    designs = pd.read_csv(output / "differential_expression_designs.csv")
+    assert set(designs["status"]) == {"NOT_ESTIMABLE"}
+    assert designs["reason"].str.contains("rank-deficient").all()
+    assert pd.read_csv(output / "differential_expression.csv").empty

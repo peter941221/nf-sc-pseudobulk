@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from zlib import crc32
 
 import anndata as ad
 import numpy as np
@@ -23,20 +24,30 @@ def sample_factory():
         gene_symbols: tuple[str, ...] | None = None,
         include_counts_layer: bool = True,
         fractional: bool = False,
+        variable_counts: bool = False,
     ) -> Path:
         directory.mkdir(parents=True, exist_ok=True)
         cell_types = np.repeat(["B cell", "T cell"], cells_per_type)
         rows = len(cell_types)
         values = np.zeros((rows, len(gene_ids)), dtype=np.float64 if fractional else np.int64)
-        for gene_index, gene_id in enumerate(gene_ids):
-            if gene_id == "ENSG1":
-                values[:, gene_index] = 8 if condition == "disease" else 4
-            elif gene_id == "ENSG2":
-                values[:, gene_index] = 3
-            elif gene_id.upper().startswith("MT-"):
-                values[:, gene_index] = 1
-            else:
-                values[:, gene_index] = 2
+        if variable_counts:
+            donor_rng = np.random.default_rng(crc32(donor_id.encode("utf-8")))
+            sample_rng = np.random.default_rng(crc32(sample_id.encode("utf-8")))
+            donor_effect = donor_rng.lognormal(mean=0, sigma=0.15, size=len(gene_ids))
+            base_means = np.linspace(8, 60, len(gene_ids)) * donor_effect
+            if condition == "disease":
+                base_means[0] *= 8
+            values = sample_rng.poisson(base_means, size=(rows, len(gene_ids)))
+        else:
+            for gene_index, gene_id in enumerate(gene_ids):
+                if gene_id in {"ENSG1", "IFITM1"}:
+                    values[:, gene_index] = 8 if condition == "disease" else 4
+                elif gene_id == "ENSG2":
+                    values[:, gene_index] = 3
+                elif gene_id.upper().startswith("MT-"):
+                    values[:, gene_index] = 1
+                else:
+                    values[:, gene_index] = 2
         if fractional:
             values[0, 0] = 1.5
 
@@ -73,14 +84,24 @@ def write_samplesheet():
 @pytest.fixture
 def cohort_factory(sample_factory, write_samplesheet):
     def create(
-        directory: Path, disease_donors: int = 3, control_donors: int = 3, cells_per_type: int = 24
+        directory: Path,
+        disease_donors: int = 3,
+        control_donors: int = 3,
+        cells_per_type: int = 24,
+        paired: bool = False,
+        variable_counts: bool = False,
+        gene_ids: tuple[str, ...] = ("ENSG1", "ENSG2", "MT-CO1", "ENSG4"),
+        confounded_batch: bool = False,
     ):
         rows = []
         for condition, donor_count in (("control", control_donors), ("disease", disease_donors)):
             for index in range(1, donor_count + 1):
                 sample_id = f"{condition}_{index:02d}"
-                donor_id = f"{condition[0].upper()}{index:02d}"
-                batch = "batch_a" if index % 2 else "batch_b"
+                donor_id = f"P{index:02d}" if paired else f"{condition[0].upper()}{index:02d}"
+                if confounded_batch:
+                    batch = "batch_a" if condition == "control" else "batch_b"
+                else:
+                    batch = "batch_a" if index % 2 else "batch_b"
                 input_path = sample_factory(
                     directory,
                     sample_id,
@@ -88,6 +109,8 @@ def cohort_factory(sample_factory, write_samplesheet):
                     condition,
                     batch,
                     cells_per_type=cells_per_type,
+                    gene_ids=gene_ids,
+                    variable_counts=variable_counts,
                 )
                 rows.append(
                     {

@@ -1,8 +1,8 @@
 # nf-sc-pseudobulk
 
-A reproducible Nextflow workflow for preparing pseudo-bulk counts from annotated single-cell RNA sequencing (scRNA-seq) samples. Pseudo-bulk means adding the raw gene counts from cells that belong to the same biological donor, condition, and cell type. The donor remains the statistical replicate, so a donor with many cells does not count as many independent samples.
+A reproducible Nextflow workflow for donor-level pseudo-bulk preparation and two-condition differential expression from annotated single-cell RNA sequencing (scRNA-seq) samples. Pseudo-bulk means adding the raw gene counts from cells that belong to the same biological donor, condition, and cell type. The donor remains the statistical replicate, so a donor with many cells does not count as many independent samples.
 
-Version 0.1 implements input validation, per-sample and per-cell-type quality control (QC) summaries, sample-level cell-count gates, donor-level aggregation, and a batch-by-condition count table. It does not yet perform normalization (adjusting counts for library size), integration (aligning samples while accounting for technical variation), cell annotation (assigning biological cell labels), differential-expression testing (testing gene-count differences between conditions), or pathway analysis (grouping results by biological pathways).
+The workflow validates inputs, reports per-sample and per-cell-type quality control (QC), aggregates raw integer counts per donor, and can run per-cell-type differential expression with paired-donor, independent-donor, and estimability checks. Differential expression means testing whether donor-level gene counts differ between two conditions. It does not perform normalization (adjusting counts for library size), integration (aligning samples while accounting for technical variation), cell annotation (assigning biological cell labels), or pathway analysis (grouping results by biological pathways).
 
 ## Data flow
 
@@ -16,13 +16,16 @@ sample sheet + one annotated H5AD file per sample
      summarize sample x cell-type QC metrics
                     |
                     v
-  exclude groups below the configured cell threshold
+       exclude groups below the configured cell threshold
                     |
                     v
  aggregate raw counts by donor x condition x cell type
                     |
                     v
- Matrix Market counts + metadata + QC and run summary
+ donor design checks + differential expression
+                    |
+                    v
+ Matrix Market counts + results + QC and run summary
 ```
 
 ## Input contract
@@ -49,7 +52,9 @@ Additional columns are accepted but are not used in v0.1. Sample-level `donor_id
 
 For each sample and cell type, groups below `--min_cells_per_sample` are excluded from aggregation. Counts from the remaining samples are summed by donor, condition, and cell type. A cell type is retained only when every condition has at least `--min_donors_per_condition` distinct donors. If a cell type fails that gate, it is omitted from the count matrix and marked in `pseudobulk_qc.csv`.
 
-The batch-by-condition table is a screening summary. It does not establish that a particular statistical model is identifiable, which means the data cannot yet prove that batch and condition effects can be separated. Differential-expression model fitting and design-matrix checks are outside the current implementation.
+Differential expression uses PyDESeq2, a Python implementation of the DESeq2 method for bulk RNA-seq count comparisons. The tool fits a negative-binomial model to each cell type's donor-level raw counts, then reports log2 fold change (the direction and size of the condition difference), p-value, and Benjamini-Hochberg adjusted p-value (a multiple-testing correction). A paired experiment uses `~ donor_id + condition`. Independent samples use `~ condition`, or `~ batch + condition` when each donor has a single recorded batch. A donor aggregated from multiple batches cannot be batch-adjusted in v0.1 and fails clearly.
+
+Before fitting, the workflow builds the design matrix, a numeric encoding of donor, batch, and condition terms. It checks that the matrix has full column rank and leaves residual degrees of freedom. These checks detect designs where the requested condition effect cannot be distinguished from another term. The batch-by-condition table is a complementary sample-count summary. A cell type with insufficient donors or a non-estimable model is recorded and skipped while other cell types continue.
 
 ## Run locally
 
@@ -76,7 +81,20 @@ nextflow run main.nf \
   -with-trace results/cohort-01/task-trace.txt
 ```
 
-The Python dependency lock is stored in `uv.lock`. The Nextflow manifest requires version 26.10.7 or newer.
+For a paired or independent two-condition comparison, add the reference and test condition names.
+
+```bash
+nextflow run main.nf \
+  --samplesheet /path/to/cohort/samplesheet.csv \
+  --outdir results/condition-comparison \
+  --reference_condition Control \
+  --test_condition Disease \
+  --min_cells_per_sample 20 \
+  --min_donors_per_condition 3 \
+  -with-trace results/condition-comparison/task-trace.txt
+```
+
+The Python dependency lock is stored in `uv.lock`. The Nextflow manifest pins the runner to version 26.10.7.
 
 ## Outputs
 
@@ -86,22 +104,27 @@ Matrix Market is a text-based sparse matrix format. Its row order is recorded in
 +-------------------------+--------------------------------------------------------------+
 | File                    | Contents                                                     |
 +-------------------------+--------------------------------------------------------------+
-| pseudobulk_counts.mtx   | Integer count matrix, genes by pseudo-bulk samples           |
+| pseudobulk_counts.mtx   | Integer count matrix with genes as rows and samples as columns |
 | pseudobulk_features.tsv | Feature IDs in matrix row order                              |
-| pseudobulk_samples.tsv  | Donor, condition, cell type, samples, batches in column order|
-| sample_qc.csv           | Per-sample and per-cell-type counts and summary QC metrics   |
-| pseudobulk_qc.csv       | Donor-level cell counts and donor-threshold decisions       |
-| batch_condition.csv     | Sample counts per condition and batch combination           |
-| run_summary.json        | Run status, thresholds, dimensions, and package versions    |
-| nextflow_trace.txt      | Per-task state and elapsed time when tracing is enabled     |
+| pseudobulk_samples.tsv  | Donor and condition labels in matrix column order             |
+| sample_qc.csv           | Per-sample and per-cell-type QC metrics                       |
+| pseudobulk_qc.csv       | Donor-level cell counts and donor-threshold decisions         |
+| batch_condition.csv     | Sample counts per condition and batch combination             |
+| run_summary.json        | Run status, thresholds, dimensions, and package versions      |
+| differential_expression.csv | Per-gene effects and adjusted p-values, grouped by cell type |
+| differential_expression_designs.csv | Per-cell-type model and skip decisions             |
+| differential_expression_summary.json | Requested contrast and model status             |
+| nextflow_trace.txt      | Per-task state and elapsed time when tracing is enabled       |
 +-------------------------+--------------------------------------------------------------+
 ```
 
 ## Current scope and next development target
 
-Version 0.1 prepares raw count matrices for downstream statistical analysis. It does not run MAD filtering, doublet detection, normalization, CPU/GPU integration, cell type annotation, differential-expression testing, or pathway analysis. Input objects therefore need cell type labels before this workflow can aggregate by cell type.
+For each cell type, paired samples use the design `~ donor_id + condition`. Independent samples use `~ condition`, or `~ batch + condition` when a real batch label is available. The workflow checks design-matrix rank and residual degrees of freedom before fitting PyDESeq2. Adjusted p-values are corrected within each cell type, not across all cell types together.
 
-The next implementation target is a documented differential-expression design with explicit paired-donor handling and estimability checks. GPU, HPC, and cloud execution should follow once the CPU result contract is stable.
+Input objects need cell type labels. MAD filtering, doublet detection, normalization, integration, automatic cell annotation, pathway analysis, GPU execution, HPC profiles, and cloud profiles remain out of scope.
+
+The real paired-donor example is documented in [001_kang2018_reproduction.md](docs/001_kang2018_reproduction.md). That example validates paired stimulation analysis. Its source has no batch field, so it does not validate multi-center batch correction.
 
 ## Data and license
 

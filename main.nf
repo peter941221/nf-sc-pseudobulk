@@ -1,5 +1,9 @@
 nextflow.enable.dsl = 2
 
+def quoteShellArgument(value) {
+    "'${value.toString().replace("'", "'\"'\"'")}'"
+}
+
 process ANALYZE_PSEUDOBULK {
     tag 'sample-cohort'
 
@@ -8,11 +12,13 @@ process ANALYZE_PSEUDOBULK {
     input:
     path samplesheet, stageAs: 'cohort.csv'
     path h5ad_files, stageAs: 'inputs/*'
-    path analysis_script, stageAs: 'pseudobulk.py'
+    path analysis_scripts, stageAs: 'scripts/*'
     path dependency_files, stageAs: 'dependencies/*'
     val raw_layer
     val min_cells_per_sample
     val min_donors_per_condition
+    val reference_condition_argument
+    val test_condition_argument
 
     output:
     path 'sample_qc.csv'
@@ -22,15 +28,20 @@ process ANALYZE_PSEUDOBULK {
     path 'pseudobulk_features.tsv'
     path 'pseudobulk_samples.tsv'
     path 'run_summary.json'
+    path 'differential_expression.csv'
+    path 'differential_expression_designs.csv'
+    path 'differential_expression_summary.json'
 
     script:
     """
-    uv run --project '${projectDir}' --frozen python pseudobulk.py \\
+    uv run --project '${projectDir}' --frozen python -m scripts.pseudobulk \\
         --samplesheet cohort.csv \\
         --input-dir inputs \\
         --raw-layer '${raw_layer}' \\
         --min-cells-per-sample ${min_cells_per_sample} \\
         --min-donors-per-condition ${min_donors_per_condition} \\
+        --reference-condition ${reference_condition_argument} \\
+        --test-condition ${test_condition_argument} \\
         --outdir .
     """
 }
@@ -64,10 +75,16 @@ workflow {
     ANALYZE_PSEUDOBULK(
         Channel.value(samplesheet_path),
         input_files,
-        Channel.value(file("${projectDir}/scripts/pseudobulk.py")),
+        Channel.value([
+            file("${projectDir}/scripts/__init__.py"),
+            file("${projectDir}/scripts/pseudobulk.py"),
+            file("${projectDir}/scripts/differential_expression.py")
+        ]),
         Channel.value([file("${projectDir}/pyproject.toml"), file("${projectDir}/uv.lock")]),
         Channel.value(params.raw_layer.toString()),
         Channel.value(params.min_cells_per_sample as Integer),
-        Channel.value(params.min_donors_per_condition as Integer)
+        Channel.value(params.min_donors_per_condition as Integer),
+        Channel.value(quoteShellArgument(params.reference_condition ?: '')),
+        Channel.value(quoteShellArgument(params.test_condition ?: ''))
     )
 }

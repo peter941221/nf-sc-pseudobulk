@@ -19,6 +19,8 @@ import pandas as pd
 from scipy import sparse
 from scipy.io import mmwrite
 
+from scripts.differential_expression import run_differential_expression
+
 REQUIRED_COLUMNS = ("sample_id", "donor_id", "condition", "batch", "input")
 
 
@@ -168,11 +170,15 @@ def run_analysis(
     min_cells_per_sample: int,
     min_donors_per_condition: int,
     outdir: Path,
+    reference_condition: str | None = None,
+    test_condition: str | None = None,
 ) -> dict[str, Any]:
     if min_cells_per_sample < 1:
         raise ValueError("min_cells_per_sample must be at least 1.")
     if min_donors_per_condition < 1:
         raise ValueError("min_donors_per_condition must be at least 1.")
+    if bool(reference_condition) != bool(test_condition):
+        raise ValueError("Set both reference_condition and test_condition to run differential expression.")
 
     samples = load_samplesheet(samplesheet_path, input_dir)
     sample_conditions = sorted({sample.condition for sample in samples})
@@ -309,27 +315,11 @@ def run_analysis(
                 "n_cells": group["n_cells"],
                 "n_donors_in_condition": donors_per_group[(cell_type, condition)],
                 "min_donors_per_condition": min_donors_per_condition,
-                "mitochondrial_feature_sources": sorted(mitochondrial_sources),
                 "status": "PASS" if passes_donor_gate else "INSUFFICIENT_DONORS",
             }
         )
         if passes_donor_gate:
             matrix_groups.append((key, group))
-
-    outdir.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(sample_qc_rows).to_csv(outdir / "sample_qc.csv", index=False)
-    pd.DataFrame(
-        pseudobulk_qc_rows,
-        columns=[
-            "donor_id",
-            "condition",
-            "cell_type",
-            "n_cells",
-            "n_donors_in_condition",
-            "min_donors_per_condition",
-            "status",
-        ],
-    ).to_csv(outdir / "pseudobulk_qc.csv", index=False)
 
     condition_values = sorted({condition for condition, _ in sample_pairs})
     batch_values = sorted({batch for _, batch in sample_pairs})
@@ -345,8 +335,6 @@ def run_analysis(
         for condition in condition_values
         for batch in batch_values
     ]
-    pd.DataFrame(contingency_rows).to_csv(outdir / "batch_condition.csv", index=False)
-
     sample_metadata_rows: list[dict[str, Any]] = []
     count_columns = [group["counts"].T for _, group in matrix_groups]
     for number, (key, group) in enumerate(matrix_groups, start=1):
@@ -358,6 +346,11 @@ def run_analysis(
                 "condition": condition,
                 "cell_type": cell_type,
                 "n_cells": group["n_cells"],
+                "batch": (
+                    next(iter(group["batches"]))
+                    if len(group["batches"]) == 1
+                    else ";".join(sorted(group["batches"]))
+                ),
                 "sample_ids": ";".join(sorted(group["sample_ids"])),
                 "batches": ";".join(sorted(group["batches"])),
             }
@@ -368,6 +361,63 @@ def run_analysis(
         if count_columns
         else sparse.csr_matrix((len(reference_genes), 0), dtype=np.int64)
     )
+
+    differential_expression = pd.DataFrame()
+    design_summary = pd.DataFrame()
+    differential_expression_summary: dict[str, Any] = {
+        "status": "not_requested",
+        "reference_condition": reference_condition,
+        "test_condition": test_condition,
+    }
+    if reference_condition and test_condition:
+        if set(sample_conditions) != {reference_condition, test_condition}:
+            raise ValueError(
+                "Differential expression requires exactly the requested two conditions. "
+                f"Observed {sample_conditions}, requested {[reference_condition, test_condition]}."
+            )
+        differential_expression, design_summary = run_differential_expression(
+            count_matrix=count_matrix,
+            feature_ids=reference_genes.astype(str).tolist(),
+            sample_metadata=pd.DataFrame(
+                sample_metadata_rows,
+                columns=["pseudobulk_id", "donor_id", "condition", "cell_type", "batch"],
+            ),
+            reference_condition=reference_condition,
+            test_condition=test_condition,
+            min_donors_per_condition=min_donors_per_condition,
+        )
+        ready_design_count = int(design_summary["status"].eq("READY").sum())
+        if design_summary.empty:
+            differential_expression_status = "no_eligible_cell_types"
+        elif ready_design_count == len(design_summary):
+            differential_expression_status = "complete"
+        elif ready_design_count:
+            differential_expression_status = "partial"
+        else:
+            differential_expression_status = "not_estimable"
+        differential_expression_summary = {
+            "status": differential_expression_status,
+            "reference_condition": reference_condition,
+            "test_condition": test_condition,
+            "cell_type_count": len(design_summary),
+            "designs": design_summary.to_dict(orient="records"),
+        }
+
+    outdir.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(sample_qc_rows).to_csv(outdir / "sample_qc.csv", index=False)
+    pd.DataFrame(
+        pseudobulk_qc_rows,
+        columns=[
+            "donor_id",
+            "condition",
+            "cell_type",
+            "n_cells",
+            "n_donors_in_condition",
+            "min_donors_per_condition",
+            "status",
+        ],
+    ).to_csv(outdir / "pseudobulk_qc.csv", index=False)
+    pd.DataFrame(contingency_rows).to_csv(outdir / "batch_condition.csv", index=False)
     mmwrite(outdir / "pseudobulk_counts.mtx", count_matrix)
     pd.DataFrame({"gene_id": reference_genes}).to_csv(
         outdir / "pseudobulk_features.tsv", sep="\t", index=False
@@ -380,10 +430,16 @@ def run_analysis(
             "condition",
             "cell_type",
             "n_cells",
+            "batch",
             "sample_ids",
             "batches",
         ],
     ).to_csv(outdir / "pseudobulk_samples.tsv", sep="\t", index=False)
+    differential_expression.to_csv(outdir / "differential_expression.csv", index=False)
+    design_summary.to_csv(outdir / "differential_expression_designs.csv", index=False)
+    (outdir / "differential_expression_summary.json").write_text(
+        json.dumps(differential_expression_summary, indent=2) + "\n", encoding="utf-8"
+    )
 
     summary = {
         "status": "complete" if matrix_groups else "no_eligible_pseudobulk_groups",
@@ -395,12 +451,15 @@ def run_analysis(
         "raw_layer": raw_layer,
         "min_cells_per_sample": min_cells_per_sample,
         "min_donors_per_condition": min_donors_per_condition,
+        "mitochondrial_feature_sources": sorted(mitochondrial_sources),
+        "differential_expression": differential_expression_summary,
         "software": {
             "python": platform.python_version(),
             "anndata": version("anndata"),
             "numpy": np.__version__,
             "pandas": pd.__version__,
             "scipy": version("scipy"),
+            "pydeseq2": version("pydeseq2"),
         },
     }
     (outdir / "run_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
@@ -414,6 +473,8 @@ def main() -> None:
     parser.add_argument("--raw-layer", default="counts")
     parser.add_argument("--min-cells-per-sample", type=int, default=20)
     parser.add_argument("--min-donors-per-condition", type=int, default=3)
+    parser.add_argument("--reference-condition")
+    parser.add_argument("--test-condition")
     parser.add_argument("--outdir", type=Path, required=True)
     args = parser.parse_args()
 
@@ -424,6 +485,8 @@ def main() -> None:
         min_cells_per_sample=args.min_cells_per_sample,
         min_donors_per_condition=args.min_donors_per_condition,
         outdir=args.outdir,
+        reference_condition=args.reference_condition,
+        test_condition=args.test_condition,
     )
 
 

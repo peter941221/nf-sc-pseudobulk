@@ -20,6 +20,7 @@
 
 # Private data and generated analysis artifacts
 /data/
+/datasets/
 /results/
 /private-results/
 /private-reports/
