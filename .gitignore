@@ -24,11 +24,10 @@
 /private-results/
 /private-reports/
 *.h5ad
+*.h5ad.lock
 *.h5
 *.rds
 *.loom
-*.mtx
-*.mtx.gz
 *.fastq
 *.fastq.gz
 *.fq
@@ -40,6 +39,8 @@
 *.vcf
 *.vcf.gz
 *.bcf
+*.mtx
+*.mtx.gz
 *.xlsx
 
 # Python
