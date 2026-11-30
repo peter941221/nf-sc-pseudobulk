@@ -65,12 +65,14 @@ sample_id,donor_id,condition,batch,input,annotations
 sample_001,donor_001,control,batch_a,control_001/filtered_feature_bc_matrix,control_labels.csv
 ```
 
-Each annotation CSV must contain `barcode,cell_type` with one label per barcode in the matching matrix. The importer joins labels by barcode, keeps only `Gene Expression` features, and copies the sparse integer counts to `layers['counts']`. Paths are relative to the import CSV or absolute. This entry point uses existing annotations.
+Each annotation CSV must contain `barcode,cell_type` with one label per barcode in the matching matrix. The importer joins labels by barcode, keeps only `Gene Expression` features, and copies the sparse integer counts to `layers['counts']`. Paths are relative to the import CSV or absolute.
 
 ```bash
 uv run --frozen python -m scripts.prepare_10x --manifest samples_10x.csv --outdir datasets/imported_10x
 nextflow run main.nf --samplesheet datasets/imported_10x/samplesheet.csv --outdir results/imported-10x
 ```
+
+For samples awaiting annotation, add `--allow-unlabeled` and leave their `annotations` fields blank or omit the column. The output preserves the count layer, barcodes and feature IDs for cell filtering, clustering and annotation. Supply reviewed `cell_type` labels before running pseudo-bulk analysis.
 
 ### Convert an annotated Seurat RDS sample
 

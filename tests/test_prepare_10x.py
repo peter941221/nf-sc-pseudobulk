@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
 
+from scripts.filter_cells import filter_cells
 from scripts.prepare_10x import prepare_10x
 
 
@@ -58,7 +59,10 @@ def test_import_10x_aligns_barcodes_and_keeps_only_gene_counts(tenx_manifest: Pa
     np.testing.assert_array_equal(counts.toarray(), [[2, 3], [0, 7]])
 
 
-def test_import_10x_does_not_publish_partial_cohort(tenx_manifest: Path) -> None:
+@pytest.mark.parametrize("allow_unlabeled", [False, True])
+def test_import_10x_does_not_publish_partial_cohort(
+    tenx_manifest: Path, allow_unlabeled: bool
+) -> None:
     root = tenx_manifest.parent
     shutil.copytree(root / "matrix-directory", root / "second-directory")
     (root / "incomplete.csv").write_text("barcode,cell_type\nbc1,B cell\n", encoding="utf-8")
@@ -66,7 +70,7 @@ def test_import_10x_does_not_publish_partial_cohort(tenx_manifest: Path) -> None
         handle.write("sample-2,donor-2,case,batch-1,second-directory,incomplete.csv\n")
     outdir = root / "prepared"
     with pytest.raises(ValueError, match="match every barcode exactly once"):
-        prepare_10x(tenx_manifest, outdir)
+        prepare_10x(tenx_manifest, outdir, allow_unlabeled=allow_unlabeled)
     assert not outdir.exists()
 
 
@@ -76,3 +80,21 @@ def test_import_10x_rejects_noninteger_matrix(tenx_manifest: Path) -> None:
         handle.write("%%MatrixMarket matrix coordinate real general\n3 2 1\n1 1 1.5\n")
     with pytest.raises(ValueError, match="integer raw counts"):
         prepare_10x(tenx_manifest, root / "prepared")
+
+
+def test_import_10x_unlabeled_cohort_can_run_cell_qc(tenx_manifest: Path) -> None:
+    root = tenx_manifest.parent
+    tenx_manifest.write_text(
+        "sample_id,donor_id,condition,batch,input\n"
+        "sample-1,donor-1,control,batch-1,matrix-directory\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="annotations"):
+        prepare_10x(tenx_manifest, root / "prepared")
+    sheet = prepare_10x(tenx_manifest, root / "prepared", allow_unlabeled=True)
+    filtered_sheet = filter_cells(sheet, root / "filtered")
+    data = ad.read_h5ad(filtered_sheet.parent / "sample_001.h5ad")
+    assert "cell_type" not in data.obs
+    assert list(data.obs_names) == ["bc1", "bc2"]
+    assert list(data.var_names) == ["Gene A", "MT-Gene"]
+    np.testing.assert_array_equal(data.layers["counts"].toarray(), [[2, 3], [0, 7]])

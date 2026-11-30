@@ -1,4 +1,4 @@
-"""Convert annotated 10x gene-expression Matrix Market directories to a workflow cohort."""
+"""Convert 10x gene-expression Matrix Market directories to a workflow cohort."""
 
 from __future__ import annotations
 
@@ -16,14 +16,15 @@ from scipy.io import mmread
 from scripts.pseudobulk import REQUIRED_COLUMNS, _validate_counts
 
 
-def _read_manifest(path: Path) -> list[dict[str, str]]:
+def _read_manifest(path: Path, *, allow_unlabeled: bool) -> list[dict[str, str]]:
     fields = (*REQUIRED_COLUMNS, "annotations")
+    required = REQUIRED_COLUMNS if allow_unlabeled else fields
     with path.open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
-        if not set(fields).issubset(reader.fieldnames or ()):
-            raise ValueError(f"The 10x manifest must include: {', '.join(fields)}.")
-        rows = [{key: (row[key] or "").strip() for key in fields} for row in reader]
-    if not rows or any(not all(row.values()) for row in rows):
+        if not set(required).issubset(reader.fieldnames or ()):
+            raise ValueError(f"The 10x manifest must include: {', '.join(required)}.")
+        rows = [{key: (row.get(key) or "").strip() for key in fields} for row in reader]
+    if not rows or any(not all(row[key] for key in required) for row in rows):
         raise ValueError("The 10x manifest must contain samples with all required fields filled.")
     for key in ("sample_id", "input"):
         values = [row[key] for row in rows]
@@ -42,7 +43,19 @@ def _matrix_file(source: Path, filename: str) -> Path:
     return matches[0]
 
 
-def _read_sample(source: Path, labels_path: Path, sample_id: str) -> ad.AnnData:
+def _read_cell_types(labels_path: Path, barcodes: pd.Index, sample_id: str) -> pd.Series:
+    labels = pd.read_csv(labels_path, dtype=str, keep_default_na=False)
+    if not {"barcode", "cell_type"}.issubset(labels.columns):
+        raise ValueError(f"Sample {sample_id!r} annotations require barcode and cell_type columns.")
+    if labels["barcode"].duplicated().any() or set(labels["barcode"]) != set(barcodes):
+        raise ValueError(f"Sample {sample_id!r} annotations must match every barcode exactly once.")
+    cell_types = labels.set_index("barcode").loc[barcodes, "cell_type"].str.strip()
+    if cell_types.eq("").any():
+        raise ValueError(f"Sample {sample_id!r} cell type labels must be nonempty.")
+    return cell_types
+
+
+def _read_sample(source: Path, labels_path: Path | None, sample_id: str) -> ad.AnnData:
     matrix_path = _matrix_file(source, "matrix.mtx")
     tsv_options = {
         "sep": "\t",
@@ -80,16 +93,9 @@ def _read_sample(source: Path, labels_path: Path, sample_id: str) -> ad.AnnData:
             f"Sample {sample_id!r} gene expression feature IDs must be unique and nonempty."
         )
 
-    labels = pd.read_csv(labels_path, dtype=str, keep_default_na=False)
-    if not {"barcode", "cell_type"}.issubset(labels.columns):
-        raise ValueError(f"Sample {sample_id!r} annotations require barcode and cell_type columns.")
-    if labels["barcode"].duplicated().any() or set(labels["barcode"]) != set(barcodes):
-        raise ValueError(f"Sample {sample_id!r} annotations must match every barcode exactly once.")
-    cell_types = labels.set_index("barcode").loc[barcodes, "cell_type"].str.strip()
-    if cell_types.eq("").any():
-        raise ValueError(f"Sample {sample_id!r} cell type labels must be nonempty.")
-
-    obs = pd.DataFrame({"cell_type": cell_types.to_numpy()}, index=barcodes.rename("barcode"))
+    obs = pd.DataFrame(index=barcodes.rename("barcode"))
+    if labels_path is not None:
+        obs["cell_type"] = _read_cell_types(labels_path, barcodes, sample_id).to_numpy()
     var = pd.DataFrame({"gene_symbols": genes[1].to_numpy()}, index=ids)
     counts = counts[:, gene_expression].tocsr()
     sample = ad.AnnData(X=counts, obs=obs, var=var)
@@ -97,9 +103,9 @@ def _read_sample(source: Path, labels_path: Path, sample_id: str) -> ad.AnnData:
     return sample
 
 
-def prepare_10x(manifest: Path, outdir: Path) -> Path:
+def prepare_10x(manifest: Path, outdir: Path, *, allow_unlabeled: bool = False) -> Path:
     """Publish the complete H5AD cohort after every input has been validated."""
-    rows = _read_manifest(manifest)
+    rows = _read_manifest(manifest, allow_unlabeled=allow_unlabeled)
     if outdir.exists():
         raise ValueError(f"Output directory already exists: {outdir}")
     outdir.parent.mkdir(parents=True, exist_ok=True)
@@ -111,9 +117,10 @@ def prepare_10x(manifest: Path, outdir: Path) -> Path:
             writer = csv.DictWriter(handle, fieldnames=REQUIRED_COLUMNS, extrasaction="ignore")
             writer.writeheader()
             for index, row in enumerate(rows, start=1):
+                labels_path = manifest.parent / row["annotations"] if row["annotations"] else None
                 sample = _read_sample(
                     manifest.parent / row["input"],
-                    manifest.parent / row["annotations"],
+                    labels_path,
                     row["sample_id"],
                 )
                 sample_features = set(sample.var_names)
@@ -131,9 +138,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--outdir", type=Path, required=True)
+    parser.add_argument(
+        "--allow-unlabeled", action="store_true", help="Allow samples with no annotation file."
+    )
     args = parser.parse_args()
     try:
-        samplesheet = prepare_10x(args.manifest, args.outdir)
+        samplesheet = prepare_10x(**vars(args))
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(f"Prepared 10x sample sheet: {samplesheet}")
